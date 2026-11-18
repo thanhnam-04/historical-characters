@@ -1,4 +1,7 @@
+import DocumentsPanel from "./components/DocumentsPanel.jsx";
+import ReportsPanel from "./components/ReportsPanel.jsx";
 import CharactersPanel from "./components/CharactersPanel.jsx";
+import FiguresPanel from "./components/FiguresPanel.jsx";
 import AdminDialogs from "./components/AdminDialogs.jsx";
 import OverviewPanel from "./components/OverviewPanel.jsx";
 import UsersPanel from "./components/UsersPanel.jsx";
@@ -162,8 +165,8 @@ export default function Admin({ tab, me, notify, onNavigate, refreshMe }) {
     {
       overview: [
         "TOÀN CẢNH KHÔNG GIAN",
-        "Chào ngày mới, " + me.user.name.split(" ").slice(-1)[0] + ".",
-        "Một góc nhìn rõ ràng về Long Vân và những người bạn.",
+        "Tổng quan hệ thống",
+        "Theo dõi người dùng, yêu cầu AI và tình trạng hoạt động.",
       ],
       users: [
         "NHỮNG NGƯỜI BẠN",
@@ -177,13 +180,28 @@ export default function Admin({ tab, me, notify, onNavigate, refreshMe }) {
       ],
       config: [
         "BỘ NÃO & GIỌNG NÓI",
-        "Cấu hình Long Vân.",
-        "Chọn cách rồng trò chuyện, giọng đọc và hạn mức sử dụng.",
+        "Cấu hình AI và giọng đọc.",
+        "Chọn model, giọng đọc mặc định và hạn mức sử dụng.",
       ],
       characters: [
         "THƯ VIỆN MÔ HÌNH",
-        "Nhân vật 3D.",
-        "Tải lên, xem thử và chọn nhân vật cho không gian trò chuyện.",
+        "Mô hình 3D.",
+        "Tải lên, xem thử rồi gắn mô hình vào nhân vật lịch sử.",
+      ],
+      figures: [
+        "NHÂN VẬT",
+        "Nhân vật lịch sử",
+        "Nhân vật được bật hiển thị tại đây sẽ xuất hiện trong danh sách của người dùng.",
+      ],
+      documents: [
+        "NỘI DUNG",
+        "Tài liệu lịch sử",
+        "Chỉ tài liệu được quản trị viên duyệt mới được dùng để hỗ trợ câu trả lời.",
+      ],
+      reports: [
+        "PHẢN HỒI",
+        "Báo cáo nội dung",
+        "Kiểm tra câu trả lời bị báo sai và cập nhật tài liệu nguồn khi cần.",
       ],
       audit: [
         "DẤU VẾT THAY ĐỔI",
@@ -226,6 +244,10 @@ export default function Admin({ tab, me, notify, onNavigate, refreshMe }) {
         </div>
       ) : tab === "overview" ? (
         <OverviewPanel data={data} onNavigate={onNavigate} />
+      ) : tab === "documents" ? (
+        <DocumentsPanel data={data} me={me} notify={notify} onSaved={reload} />
+      ) : tab === "reports" ? (
+        <ReportsPanel data={data} me={me} notify={notify} onSaved={reload} />
       ) : tab === "config" ? (
         <AIConfigForm
           data={data}
@@ -233,6 +255,14 @@ export default function Admin({ tab, me, notify, onNavigate, refreshMe }) {
           notify={notify}
           refreshMe={refreshMe}
           onSaved={reload}
+        />
+      ) : tab === "figures" ? (
+        <FiguresPanel
+          data={data}
+          me={me}
+          notify={notify}
+          onSaved={reload}
+          onModels={() => onNavigate("characters")}
         />
       ) : tab === "characters" ? (
         <CharactersPanel data={data} me={me} notify={notify} onSaved={reload} />
@@ -259,27 +289,29 @@ export default function Admin({ tab, me, notify, onNavigate, refreshMe }) {
       ) : (
         <AuditPanel data={data} />
       )}
-      {!loading && data && ["conversations", "audit"].includes(tab) && (
-        <div className="table-footer">
-          <span>Trang {Math.floor(offset / 50) + 1}</span>
-          <div>
-            <button
-              className="btn small"
-              disabled={!offset}
-              onClick={() => setOffset(Math.max(0, offset - 50))}
-            >
-              Trang trước
-            </button>
-            <button
-              className="btn small"
-              disabled={!data.hasMore}
-              onClick={() => setOffset(offset + 50)}
-            >
-              Trang sau
-            </button>
+      {!loading &&
+        data &&
+        ["conversations", "audit", "reports"].includes(tab) && (
+          <div className="table-footer">
+            <span>Trang {Math.floor(offset / 50) + 1}</span>
+            <div>
+              <button
+                className="btn small"
+                disabled={!offset}
+                onClick={() => setOffset(Math.max(0, offset - 50))}
+              >
+                Trang trước
+              </button>
+              <button
+                className="btn small"
+                disabled={!data.hasMore}
+                onClick={() => setOffset(offset + 50)}
+              >
+                Trang sau
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
       {(invite || editUser || resetLink || view) && (
         <AdminDialogs
           modalRef={modalRef}

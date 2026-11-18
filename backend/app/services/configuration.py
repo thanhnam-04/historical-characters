@@ -35,6 +35,10 @@ class ConfigurationService:
                 include={"appName", "welcome", "chatModel", "ttsModel", "ttsEngine", "ttsEnabled"}
             ),
             "ready": self.ready(),
+            "knowledgeReady": bool(
+                self.db.one("SELECT 1 FROM documents WHERE status='approved' LIMIT 1")
+            ),
+            "knowledgeRequired": self.settings.require_knowledge,
         }
 
     def model_allowed(self, model):

@@ -6,6 +6,7 @@ import { api, write } from "../services/api.js";
 import Chat from "../features/chat/ChatPage.jsx";
 import Admin from "../features/admin/AdminPage.jsx";
 import Profile from "../features/profile/ProfilePage.jsx";
+import { ChatAvatarProvider } from "../components/ChatAvatar.jsx";
 import { readRoute, routeUrl } from "../utils/navigation.js";
 
 export default function ConsoleApp({ initialPage }) {
@@ -19,6 +20,7 @@ export default function ConsoleApp({ initialPage }) {
   const [side, setSide] = useState(false);
   const [toast, setToast] = useState("");
   const [resetToken, setResetToken] = useState(0);
+  const [figureId, setFigureId] = useState(null);
   const [listMore, setListMore] = useState(false);
   const [listBusy, setListBusy] = useState(false);
   const meRef = useRef(null);
@@ -148,6 +150,35 @@ export default function ConsoleApp({ initialPage }) {
     const timer = setTimeout(() => setToast(""), 6500);
     return () => clearTimeout(timer);
   }, [toast]);
+  useEffect(() => {
+    if (!side) return;
+    const previous = document.activeElement;
+    const sidebar = document.getElementById("app-sidebar");
+    const focusable = () =>
+      [...sidebar.querySelectorAll("a, button:not(:disabled), summary")].filter(
+        (element) => element.getClientRects().length,
+      );
+    sidebar.querySelector(".mobile-close")?.focus();
+    const handleKey = (event) => {
+      if (event.key === "Escape") setSide(false);
+      if (event.key !== "Tab") return;
+      const elements = focusable();
+      const first = elements[0];
+      const last = elements.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      previous?.focus();
+    };
+  }, [side]);
   const go = (next) => {
     routeEpoch.current++;
     setPage(next);
@@ -201,11 +232,12 @@ export default function ConsoleApp({ initialPage }) {
       conversationId: conversation.id,
     });
   };
-  const newConversation = () => {
+  const newConversation = (selectedFigure = null) => {
     routeEpoch.current++;
     archiveRef.current = false;
     setArchived(false);
     chooseActive(null);
+    setFigureId(selectedFigure);
     setResetToken((n) => n + 1);
     setPage("chat");
     setSide(false);
@@ -271,6 +303,15 @@ export default function ConsoleApp({ initialPage }) {
   async function logout() {
     try {
       const data = await write("auth/logout", {}, meRef.current?.csrf || "");
+      try {
+        const id = meRef.current?.user.id;
+        for (const key of Object.keys(sessionStorage))
+          if (
+            key.startsWith(`draft:${id}:`) ||
+            key.startsWith(`pending-send:${id}:`)
+          )
+            sessionStorage.removeItem(key);
+      } catch {}
       location.assign(data.redirect);
     } catch (e) {
       notify(e.message);
@@ -294,109 +335,130 @@ export default function ConsoleApp({ initialPage }) {
     return (
       <div className="fatal">
         <LoaderCircle className="spin" />
-        <p>Đang mở không gian Long Vân…</p>
+        <p>Đang mở cuộc trò chuyện…</p>
       </div>
     );
   return (
-    <div className="app-shell">
-      <Sidebar
-        side={side}
-        setSide={setSide}
-        me={me}
-        page={page}
-        go={go}
-        adminTab={adminTab}
-        navigateAdmin={navigateAdmin}
-        archived={archived}
-        newConversation={newConversation}
-        openHistory={openHistory}
-        items={items}
-        active={active}
-        openConversation={openConversation}
-        listMore={listMore}
-        listBusy={listBusy}
-        loadMore={loadMore}
-        logout={logout}
-      />
-      {side && (
-        <button
-          className="sidebar-backdrop"
-          aria-label="Đóng menu"
-          onClick={() => setSide(false)}
+    <ChatAvatarProvider>
+      <div className={"app-shell " + (page === "chat" ? "reading-view" : "")}>
+        <Sidebar
+          side={side}
+          setSide={setSide}
+          me={me}
+          page={page}
+          go={go}
+          adminTab={adminTab}
+          navigateAdmin={navigateAdmin}
+          archived={archived}
+          newConversation={newConversation}
+          openHistory={openHistory}
+          items={items}
+          active={active}
+          openConversation={openConversation}
+          listMore={listMore}
+          listBusy={listBusy}
+          loadMore={loadMore}
+          logout={logout}
         />
-      )}
-      <div className="app-content">
-        <header className="app-topbar">
-          <div className="breadcrumb">
-            <button
-              className="icon-btn mobile-menu"
-              aria-label="Mở menu"
-              onClick={() => setSide(true)}
-            >
-              <Menu size={20} />
-            </button>
-            <span>
-              {page === "admin" ? "Không gian quản trị" : "Không gian của bạn"}
-            </span>
-            <ChevronRight size={13} />
-            <strong>
-              {page === "admin"
-                ? adminNav.find((n) => n.id === adminTab)?.label
-                : page === "profile"
-                  ? "Hồ sơ"
-                  : archived
-                    ? "Đã lưu trữ"
-                    : "Trò chuyện"}
-            </strong>
-          </div>
-          <div className="topbar-right">
-            <span
-              className={"connection-pill " + (me.config.ready ? "ready" : "")}
-            >
-              <i />
-              {me.config.ready ? "AI đã kết nối" : "Chưa kết nối AI"}
-            </span>
-            <button
-              className="initials small"
-              title="Hồ sơ"
-              onClick={() => go("profile")}
-            >
-              {me.user.name.slice(0, 1).toUpperCase()}
-            </button>
-          </div>
-        </header>
-        {page === "chat" ? (
-          <Chat
-            resetToken={resetToken}
-            me={me}
-            conversation={active}
-            archived={archived}
-            notify={notify}
-            onCreate={createdConversation}
-            onRefresh={refreshAll}
-            onArchived={afterArchive}
+        {side && (
+          <button
+            className="sidebar-backdrop"
+            aria-label="Đóng menu"
+            onClick={() => setSide(false)}
           />
-        ) : page === "admin" ? (
-          <Admin
-            key={adminTab}
-            tab={adminTab}
-            me={me}
-            notify={notify}
-            onNavigate={navigateAdmin}
-            refreshMe={refreshMe}
-          />
-        ) : (
-          <Profile me={me} notify={notify} refreshMe={refreshMe} />
+        )}
+        <div className="app-content" inert={side ? true : undefined}>
+          <header className="app-topbar">
+            <div className="breadcrumb">
+              <button
+                className="icon-btn mobile-menu"
+                aria-label="Mở menu"
+                aria-expanded={side}
+                aria-controls="app-sidebar"
+                onClick={() => setSide(true)}
+              >
+                <Menu size={20} />
+              </button>
+              {page === "chat" ? (
+                <strong>Nhân vật lịch sử</strong>
+              ) : (
+                <>
+                  <span>
+                    {page === "admin"
+                      ? "Không gian quản trị"
+                      : "Không gian của bạn"}
+                  </span>
+                  <ChevronRight size={13} />
+                  <strong>
+                    {page === "admin"
+                      ? adminNav.find((n) => n.id === adminTab)?.label
+                      : page === "profile"
+                        ? "Hồ sơ"
+                        : archived
+                          ? "Đã lưu trữ"
+                          : "Trò chuyện"}
+                  </strong>
+                </>
+              )}
+            </div>
+            <div className="topbar-right">
+              {page === "admin" && (
+                <span
+                  className={
+                    "connection-pill " + (me.config.ready ? "ready" : "")
+                  }
+                >
+                  <i />
+                  {me.config.ready ? "Đã cấu hình AI" : "AI chưa cấu hình"}
+                </span>
+              )}
+              <button
+                className="initials small"
+                title="Hồ sơ"
+                onClick={() => go("profile")}
+              >
+                {me.user.name.slice(0, 1).toUpperCase()}
+              </button>
+            </div>
+          </header>
+          {page === "chat" ? (
+            <Chat
+              resetToken={resetToken}
+              me={me}
+              conversation={active}
+              archived={archived}
+              notify={notify}
+              onCreate={createdConversation}
+              onRefresh={refreshAll}
+              onArchived={afterArchive}
+              selectedFigureId={figureId}
+              onSelectFigure={(id) => {
+                if (active) newConversation(id);
+                else setFigureId(id);
+              }}
+            />
+          ) : page === "admin" ? (
+            <Admin
+              key={adminTab}
+              tab={adminTab}
+              me={me}
+              notify={notify}
+              onNavigate={navigateAdmin}
+              refreshMe={refreshMe}
+            />
+          ) : (
+            <Profile me={me} notify={notify} refreshMe={refreshMe} />
+          )}
+        </div>
+        {toast && (
+          <div className="toast" role="status">
+            <span>{toast}</span>
+            <button onClick={() => setToast("")} aria-label="Đóng thông báo">
+              <X size={15} />
+            </button>
+          </div>
         )}
       </div>
-      {toast && (
-        <div className="toast" role="status">
-          <span>{toast}</span>
-          <button onClick={() => setToast("")} aria-label="Đóng thông báo">
-            <X size={15} />
-          </button>
-        </div>
-      )}
-    </div>
+    </ChatAvatarProvider>
   );
 }

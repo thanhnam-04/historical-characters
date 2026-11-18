@@ -17,16 +17,20 @@ def active_character(request: Request, user=Depends(require_user)):
 
 
 @router.get("/characters/{character_id}/model")
-def model(character_id: str, request: Request, user=Depends(require_user)):
+def model(character_id: str, request: Request, optimized: bool = False, user=Depends(require_user)):
     library = services(request).characters
-    library.get(character_id)
+    item = library.get(character_id)
     if character_id == "default":
         return FileResponse(
             services(request).settings.frontend_dist / "dragon/assets/dragon.glb",
             media_type="model/gltf-binary",
         )
+    if optimized and (item.get("optimization") or {}).get("status") != "ready":
+        from app.core.errors import AppError
+
+        raise AppError(404, "Bản tối ưu chưa sẵn sàng.")
     return FileResponse(
-        library.directory / (character_id + ".glb"),
+        library.directory / (character_id + (".optimized.glb" if optimized else ".glb")),
         media_type="model/gltf-binary",
         headers={"Cache-Control": "private, max-age=86400"},
     )
@@ -41,6 +45,27 @@ def library(request: Request, user=Depends(require_admin)):
 async def upload(request: Request, user=Depends(require_admin)):
     services(request).usage.rate("model-upload:" + user["id"], 10, 3600)
     return await services(request).characters.upload(request, user)
+
+
+@router.get("/admin/characters/{character_id}")
+def character_status(character_id: str, request: Request, user=Depends(require_admin)):
+    return services(request).characters.get(character_id)
+
+
+@router.post("/admin/characters/{character_id}/optimize")
+async def optimize_character(character_id: str, request: Request, user=Depends(require_admin)):
+    app = services(request)
+    item = app.characters.get(character_id)
+    if item["builtin"]:
+        from app.core.errors import AppError
+
+        raise AppError(400, "Tải mô hình vào thư viện để tạo bản tối ưu riêng.")
+    if (item.get("optimization") or {}).get("status") in {"queued", "processing", "ready"}:
+        return item
+    app.usage.rate("model-upload:" + user["id"], 10, 3600)
+    app.optimizer.enqueue(character_id)
+    app.db.audit(user["id"], "character.optimize", character_id)
+    return app.characters.get(character_id)
 
 
 @router.patch("/admin/characters/active")

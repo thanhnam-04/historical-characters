@@ -115,6 +115,7 @@ function apiStub(overrides = {}) {
   return async (url, options = {}) => {
     const key = String(url).replace("/api/", "").split("?")[0];
     if (overrides[key]) return overrides[key](options);
+    if (key === "figures") return Response.json({ items: [] });
     if (key.startsWith("admin/"))
       return Response.json(payloads[key.slice(6)] || { ok: true });
     throw Error("Unexpected UI test request: " + key);
@@ -191,7 +192,7 @@ test("All admin views switch safely and the config form receives its own model",
     await until(() => !document.querySelector(".dashboard .spin"));
     if (tab === "config")
       assert.equal(
-        document.querySelector('input[name="chatModel"]').value,
+        document.querySelector('select[name="chatModel"]').value,
         DEFAULT_CONFIG.chatModel,
       );
   }
@@ -377,33 +378,137 @@ test("Character upload keeps the uploaded model selected for preview before appl
   );
   assert(submitted);
   assert.equal(saved, 0);
-  await click(button("Áp dụng cho người dùng"));
+  await click(button("Mặc định cho hội thoại cũ"));
   assert.equal(saved, 1);
 });
 
-test('GPT and premium voices unlock only when admin disables free-only in the draft', async t=>{
-  const models=[
-    {id:'openai/gpt-test',name:'GPT test',output:['text'],voices:[],free:false},
-    {id:'google/gemini-3.8-flash-tts',name:'Gemini TTS',output:['speech'],voices:['Sulafat','Aoede','Puck'],free:false},
-    {id:'fish-audio/s2.1-pro-free:free',name:'Fish free',output:['speech'],voices:[],free:true},
+test("chat models are selectable and premium models and voices unlock in the draft", async (t) => {
+  const models = [
+    {
+      id: "test/chat:free",
+      name: "Chat miễn phí",
+      output: ["text"],
+      voices: [],
+      free: true,
+    },
+    {
+      id: "openai/gpt-test",
+      name: "GPT test",
+      output: ["text"],
+      voices: [],
+      free: false,
+    },
+    {
+      id: "google/gemini-3.8-flash-tts",
+      name: "Gemini TTS",
+      output: ["speech"],
+      voices: ["Sulafat", "Aoede", "Puck"],
+      free: false,
+    },
+    {
+      id: "fish-audio/s2.1-pro-free:free",
+      name: "Fish free",
+      output: ["speech"],
+      voices: [],
+      free: true,
+    },
   ];
-  let saved=null;
-  const props={tab:'config',me,notify(){},refreshMe:async()=>me};
-  await mount(t,'Admin',props,apiStub({'admin/models':()=>Response.json({items:models}),'admin/config':options=>{if(options.method==='PATCH'){saved=JSON.parse(options.body);return Response.json({ok:true});}return Response.json(payloads.config);}}));
-  await until(()=>document.querySelector('select[aria-label="Chọn model GPT"]')?.options.length===2);
-  assert(document.querySelector('select[aria-label="Chọn model GPT"]').disabled);
-  assert(button('Sulafat · Ấm áp').disabled);
+  let saved = null;
+  const props = { tab: "config", me, notify() {}, refreshMe: async () => me };
+  await mount(
+    t,
+    "Admin",
+    props,
+    apiStub({
+      "admin/models": () => Response.json({ items: models }),
+      "admin/config": (options) => {
+        if (options.method === "PATCH") {
+          saved = JSON.parse(options.body);
+          return Response.json({ ok: true });
+        }
+        return Response.json(payloads.config);
+      },
+    }),
+  );
+  await until(
+    () =>
+      document.querySelector('select[name="chatModel"]')?.options.length === 3,
+  );
+  const select = document.querySelector('select[name="chatModel"]');
+  const changeModel = async (value) => {
+    Object.getOwnPropertyDescriptor(
+      HTMLSelectElement.prototype,
+      "value",
+    ).set.call(select, value);
+    await act(async () =>
+      select.dispatchEvent(new Event("change", { bubbles: true })),
+    );
+  };
+  assert(!select.disabled);
+  assert(select.querySelector('optgroup[label="Có phí"]').disabled);
+  await changeModel("test/chat:free");
+  assert.equal(
+    new FormData(document.querySelector(".settings-grid")).get("chatModel"),
+    "test/chat:free",
+  );
+  assert(button("Sulafat · Ấm áp").disabled);
   await click(document.querySelector('input[name="freeOnly"]'));
-  assert(!document.querySelector('select[aria-label="Chọn model GPT"]').disabled);
-  const select=document.querySelector('select[aria-label="Chọn model GPT"]');
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'openai/gpt-test');
-  await act(async()=>select.dispatchEvent(new Event('change',{bubbles:true})));
-  await click(button('Sulafat · Ấm áp'));
-  assert.equal(document.querySelector('select[name="ttsVoice"]').value,'Sulafat');
-  await submit(document.querySelector('.settings-grid'));
-  await until(()=>saved);
-  assert.equal(saved.config.chatModel,'openai/gpt-test');
-  assert.equal(saved.config.ttsModel,'google/gemini-3.8-flash-tts');
-  assert.equal(saved.config.ttsVoice,'Sulafat');
-  assert.equal(saved.config.freeOnly,false);
+  assert(!select.querySelector('optgroup[label="Có phí"]').disabled);
+  await changeModel("openai/gpt-test");
+  await click(button("Sulafat · Ấm áp"));
+  assert.equal(
+    document.querySelector('select[name="ttsVoice"]').value,
+    "Sulafat",
+  );
+  await submit(document.querySelector(".settings-grid"));
+  await until(() => saved);
+  assert.equal(saved.config.chatModel, "openai/gpt-test");
+  assert.equal(saved.config.ttsModel, "google/gemini-3.8-flash-tts");
+  assert.equal(saved.config.ttsVoice, "Sulafat");
+  assert.equal(saved.config.freeOnly, false);
+});
+
+test("failed model catalog keeps the saved model and retry restores choices", async (t) => {
+  let fail = true;
+  await mount(
+    t,
+    "Admin",
+    { tab: "config", me, notify() {}, refreshMe: async () => me },
+    apiStub({
+      "admin/config": () =>
+        Response.json({
+          ...payloads.config,
+          config: { ...DEFAULT_CONFIG, chatModel: "saved/model:free" },
+        }),
+      "admin/models": () =>
+        Response.json(
+          fail
+            ? { error: "Chưa lấy được danh sách model" }
+            : {
+                items: [
+                  {
+                    id: "saved/model:free",
+                    name: "Model đã lưu",
+                    output: ["text"],
+                    free: true,
+                  },
+                ],
+              },
+          { status: fail ? 503 : 200 },
+        ),
+    }),
+  );
+  await until(() => document.querySelector('[role="alert"]'));
+  const select = document.querySelector('select[name="chatModel"]');
+  assert.equal(select.value, "saved/model:free");
+  assert(select.textContent.includes("Đang lưu"));
+  fail = false;
+  await click(button("Tải lại danh sách"));
+  await until(
+    () =>
+      !document.querySelector('[role="alert"]') &&
+      select.textContent.includes("Model đã lưu"),
+  );
+  assert.equal(select.value, "saved/model:free");
+  assert(!select.textContent.includes("Đang lưu"));
 });

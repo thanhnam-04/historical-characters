@@ -1,0 +1,19 @@
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: backend/.env
+    environment:
+      AI_SERVICE_URL: http://ai-service:8768
+    ports:
+      - "127.0.0.1:8767:8767"
+    volumes:
+      - ./backend/data:/app/backend/data
+    depends_on:
+      - ai-service
+  ai-service:
+    build: .
+    restart: unless-stopped
+    env_file: backend/.env
+    command: ["python", "-m", "uvicorn", "ai_service.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8768"]
+    expose: ["8768"]

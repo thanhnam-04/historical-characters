@@ -88,13 +88,11 @@ export default function OverviewPanel({ data, onNavigate }) {
             <ShieldCheck size={25} />
           </span>
           <h2>
-            {data.ready
-              ? "Long Vân đã sẵn sàng."
-              : "Kết nối để rồng lên tiếng."}
+            {data.ready ? "Đã cấu hình API key." : "Kết nối để rồng lên tiếng."}
           </h2>
           <p>
             {data.ready
-              ? "Backend đã có API key. Người dùng có thể chat và nghe giọng đọc theo cấu hình của bạn."
+              ? "Kiểm tra kết nối, model và tài liệu đã duyệt trước khi mở chat cho người dùng."
               : "Thêm API key OpenRouter và chọn model để mở tính năng chat, giọng nói cho người dùng."}
           </p>
           <button className="btn primary" onClick={() => onNavigate("config")}>

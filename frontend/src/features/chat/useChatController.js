@@ -11,9 +11,49 @@ export function useChatController({
   onRefresh,
   onArchived,
   resetToken = 0,
+  figureId = null,
 }) {
   const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState("");
+  function readDraft(id) {
+    try {
+      return sessionStorage.getItem(`draft:${me.user.id}:${id || "new"}`) || "";
+    } catch {
+      return "";
+    }
+  }
+  const [input, setInputState] = useState(() => readDraft(conversation?.id));
+  function readPending(id) {
+    try {
+      return JSON.parse(
+        sessionStorage.getItem(`pending-send:${me.user.id}:${id || "new"}`) ||
+          "null",
+      );
+    } catch {
+      return null;
+    }
+  }
+  const pendingSend = useRef(readPending(conversation?.id));
+  function setPending(value) {
+    const id =
+      value?.conversationId ||
+      pendingSend.current?.conversationId ||
+      activeId.current ||
+      "new";
+    pendingSend.current = value;
+    try {
+      const key = `pending-send:${me.user.id}:${id}`;
+      if (value) sessionStorage.setItem(key, JSON.stringify(value));
+      else sessionStorage.removeItem(key);
+    } catch {}
+  }
+  function setInput(value) {
+    setInputState(value);
+    try {
+      const key = `draft:${me.user.id}:${activeId.current || "new"}`;
+      if (value) sessionStorage.setItem(key, value);
+      else sessionStorage.removeItem(key);
+    } catch {}
+  }
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -101,7 +141,9 @@ export function useChatController({
     abort.current?.abort();
     setBusy(false);
     voice.current?.stop();
-    setInput("");
+    recognition.current?.abort();
+    setInputState(readDraft(id));
+    pendingSend.current = readPending(id);
     setMessages([]);
     setHasOlder(false);
     setOlderCursor(null);
@@ -170,6 +212,10 @@ export function useChatController({
       return;
     }
     if (busy || loading || switching || !text.trim()) return;
+    if (!conversation && !figureId) {
+      notify("Chọn nhân vật để bắt đầu trò chuyện.");
+      return;
+    }
     if (!me.config.ready) {
       notify("Admin cần cấu hình OpenRouter trước khi bắt đầu chat.");
       return;
@@ -185,6 +231,11 @@ export function useChatController({
     const run = ++epoch.current;
     const controller = new AbortController();
     abort.current = controller;
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 110000);
     let conversationId = activeId.current;
     try {
       if (!conversationId) {
@@ -192,7 +243,7 @@ export function useChatController({
           "conversations",
           {
             method: "POST",
-            body: JSON.stringify({}),
+            body: JSON.stringify({ figureId }),
             signal: controller.signal,
           },
           me.csrf,
@@ -203,6 +254,13 @@ export function useChatController({
         setTitle(text.slice(0, 65));
         onCreate({ ...d.conversation, title: text.slice(0, 65) });
       }
+      const previousSend = pendingSend.current;
+      const requestId =
+        previousSend?.conversationId === conversationId &&
+        previousSend.text === text.trim()
+          ? previousSend.id
+          : crypto.randomUUID();
+      setPending({ id: requestId, conversationId, text: text.trim() });
       const userMessage = {
         id: "local-user-" + run,
         role: "user",
@@ -224,12 +282,16 @@ export function useChatController({
             "Content-Type": "application/json",
             "X-CSRF-Token": me.csrf,
           },
-          body: JSON.stringify({ content: text.trim() }),
+          body: JSON.stringify({ content: text.trim(), requestId }),
           signal: controller.signal,
         },
       );
       if (!res.ok) {
         const d = await res.json();
+        if (res.status === 401)
+          window.dispatchEvent(new Event("longvan:session-expired"));
+        if (res.status === 403)
+          window.dispatchEvent(new Event("longvan:access-denied"));
         throw new Error(d.error || "Chưa gửi được tin nhắn.");
       }
       if (!res.body) throw new Error("Không nhận được dữ liệu từ máy chủ.");
@@ -238,6 +300,8 @@ export function useChatController({
       let buffer = "";
       let event = "";
       let final = null;
+      let completed = false;
+      let streamError = "";
       const line = (s) => {
         if (s.startsWith("event:")) event = s.slice(6).trim();
         if (s.startsWith("data:")) {
@@ -250,12 +314,20 @@ export function useChatController({
             );
           } else if (event === "meta") {
             setMessages((m) =>
-              m.map((x) =>
-                x.id === userMessage.id ? { ...x, id: data.userMessageId } : x,
-              ),
+              m
+                .map((x) =>
+                  x.id === userMessage.id
+                    ? { ...x, id: data.userMessageId }
+                    : x,
+                )
+                .filter(
+                  (x, index, all) =>
+                    all.findIndex((item) => item.id === x.id) === index,
+                ),
             );
-          } else if (event === "error") notify(data.error);
+          } else if (event === "error") streamError = data.error;
           else if (event === "done") {
+            completed = true;
             final = data.message;
             if (data.message)
               setMessages((m) =>
@@ -274,6 +346,13 @@ export function useChatController({
         for (const s of lines) line(s.replace(/\r$/, ""));
       }
       if (buffer.trim()) line(buffer.trim());
+      if (run !== epoch.current) return;
+      if (streamError) throw new Error(streamError);
+      if (!completed)
+        throw new Error(
+          "Kết nối bị ngắt trước khi hoàn tất. Bạn có thể gửi lại để tải câu trả lời đã lưu.",
+        );
+      setPending(null);
       if (run === epoch.current) {
         onRefresh();
         if (
@@ -285,8 +364,16 @@ export function useChatController({
           play(final);
       }
     } catch (e) {
+      controller.abort();
       if (run !== epoch.current) return;
-      if (e.name !== "AbortError") notify(e.message);
+      if (timedOut)
+        e = new Error(
+          "AI xử lý quá lâu. Bản nháp đã được giữ lại để bạn thử lại.",
+        );
+      if (e.name !== "AbortError") {
+        notify(e.message);
+        setInput(text);
+      } else setPending(null);
       if (conversationId) {
         try {
           const recovery = new AbortController();
@@ -296,10 +383,7 @@ export function useChatController({
           });
           for (
             let attempt = 0;
-            e.name === "AbortError" &&
-            d.inFlight &&
-            attempt < 12 &&
-            run === epoch.current;
+            d.inFlight && attempt < 12 && run === epoch.current;
             attempt++
           ) {
             await new Promise((resolve) => setTimeout(resolve, 100));
@@ -338,6 +422,8 @@ export function useChatController({
         } catch {}
       }
     } finally {
+      controller.abort();
+      clearTimeout(timer);
       if (run === epoch.current) {
         setBusy(false);
         abort.current = null;

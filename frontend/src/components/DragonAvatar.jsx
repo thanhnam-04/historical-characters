@@ -1,43 +1,58 @@
-import { useEffect, useRef, useState } from "react";
-import { Focus, Play, Info, Maximize, RotateCcw } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Focus, Play, Info, Maximize, RotateCcw, X } from "lucide-react";
 import { api } from "../services/api.js";
+import { avatarCache, loadAvatarModule } from "../services/avatarRuntime.js";
 
-export default function Avatar({ onReady, model = null }) {
+export default function Avatar({
+  onReady,
+  model = null,
+  stageId,
+  onClose,
+  reuse = false,
+  active = true,
+}) {
   const stage = useRef(null),
     host = useRef(null),
     instance = useRef(null),
     callback = useRef(onReady);
   callback.current = onReady;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const nameRef = useRef(model?.name);
+  nameRef.current = model?.name;
+  const modelId = model?.id;
+  const modelUrl = model?.url;
   const [ready, setReady] = useState(false),
     [error, setError] = useState(""),
     [revision, setRevision] = useState(0),
     [motion, setMotion] = useState(false);
   const [character, setCharacter] = useState(model);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController();
     let gone = false;
+    let cacheKey = null;
     setReady(false);
     setError("");
     setMotion(false);
     async function load() {
       try {
-        const selected =
-          model || (await api("character", { signal: controller.signal }));
+        const [selected, { DragonAvatar }] = await Promise.all([
+          model || api("character", { signal: controller.signal }),
+          loadAvatarModule(),
+        ]);
         if (gone) return;
         setCharacter(selected);
-        const moduleUrl = new URL(
-          "/dragon/avatar.js?v=characters-v1",
-          window.location.href,
-        ).href;
-        const { DragonAvatar } = await import(/* @vite-ignore */ moduleUrl);
-        if (gone) return;
-        const avatar = new DragonAvatar({
+        cacheKey = selected.id + ":" + selected.url;
+        const options = {
           host: host.current,
           modelUrl: selected.url,
-          name: selected.name,
+          name: nameRef.current || selected.name,
           builtin: selected.id === "default",
-          onLoaded: () => {
-            if (!gone) setReady(true);
+          onLoaded: (avatar) => {
+            if (!gone) {
+              setReady(true);
+              setMotion(!!avatar?.motion);
+            }
           },
           onError: () => {
             if (!gone)
@@ -45,8 +60,17 @@ export default function Avatar({ onReady, model = null }) {
                 "Chưa hiển thị được mô hình. Kiểm tra file hoặc thử lại.",
               );
           },
-        });
+        };
+        const cached = reuse && avatarCache.take(cacheKey);
+        let avatar;
+        try {
+          avatar = cached ? cached.resume(options) : new DragonAvatar(options);
+        } catch (cause) {
+          cached?.destroy();
+          throw cause;
+        }
         instance.current = avatar;
+        if (!activeRef.current) avatar.pause();
         callback.current?.(avatar);
       } catch (cause) {
         if (!gone)
@@ -58,10 +82,29 @@ export default function Avatar({ onReady, model = null }) {
       gone = true;
       controller.abort();
       callback.current?.(null);
-      instance.current?.destroy();
+      if (instance.current) {
+        if (reuse && cacheKey) avatarCache.keep(cacheKey, instance.current);
+        else instance.current.destroy();
+      }
       instance.current = null;
     };
-  }, [model, revision]);
+  }, [modelId, modelUrl, revision, reuse]);
+  useLayoutEffect(() => {
+    if (model?.name) instance.current?.setName(model.name);
+  }, [model?.name]);
+  useLayoutEffect(() => {
+    const avatar = instance.current;
+    if (!avatar) return;
+    if (!active) {
+      avatar.pause();
+      setMotion(false);
+    } else if (avatar.ready && !avatar.canReuse()) {
+      setRevision((value) => value + 1);
+    } else {
+      avatar.activate();
+      setMotion(!!avatar.motion);
+    }
+  }, [active]);
   async function fullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -72,6 +115,7 @@ export default function Avatar({ onReady, model = null }) {
   }
   return (
     <section
+      id={stageId}
       ref={stage}
       className={
         "dragon-stage character-stage " + (model ? "preview-stage" : "")
@@ -79,13 +123,19 @@ export default function Avatar({ onReady, model = null }) {
       aria-label="Nhân vật 3D"
     >
       <div className="character-stage-heading">
-        <span className="eyebrow">KHÔNG GIAN NHÂN VẬT</span>
-        <h1>
-          {character?.name || "Long Vân"}
-          <span> ✦</span>
-        </h1>
-        <p>Một người bạn, luôn ở đây lắng nghe.</p>
+        <span className="eyebrow">MÔ HÌNH 3D</span>
+        <h2>{model?.name || character?.name || "Long Vân"}</h2>
+        <p>Kéo để xoay, thu phóng để xem chi tiết.</p>
       </div>
+      {onClose && (
+        <button
+          className="icon-btn character-close"
+          aria-label="Đóng nhân vật 3D"
+          onClick={onClose}
+        >
+          <X size={18} />
+        </button>
+      )}
       <div className="character-floor" aria-hidden="true" />
       <div id="view" ref={host} />
       <div className="loading" id="loading" hidden={ready || !!error}>
@@ -159,7 +209,7 @@ export default function Avatar({ onReady, model = null }) {
         </button>
       </div>
       <dialog>
-        <h2>{character?.name || "Nhân vật 3D"}</h2>
+        <h2>{model?.name || character?.name || "Nhân vật 3D"}</h2>
         {character?.id === "default" ? (
           <p>
             Dragon Character 3D của OSCAR CREATIVO ·{" "}

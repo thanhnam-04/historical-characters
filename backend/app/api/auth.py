@@ -37,7 +37,8 @@ def status(request: Request):
     return {
         "mode": "password",
         "setupRequired": not bool(app.db.one("SELECT slot FROM bootstrap WHERE slot=1")),
-        "registrationOpen": app.configuration.get().registrationOpen,
+        "registrationOpen": app.configuration.get().registrationOpen
+        and app.settings.registration_enabled,
     }
 
 

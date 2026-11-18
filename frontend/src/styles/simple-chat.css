@@ -1,0 +1,388 @@
+/* Keep the conversation in view; history and settings open on demand. */
+.app-shell.reading-view {
+  grid-template-columns: minmax(0, 1fr);
+}
+.reading-view .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(300px, calc(100vw - 40px));
+  z-index: 80;
+  transform: translateX(-100%);
+  transition: transform 180ms;
+  padding: 28px 18px 0;
+}
+.reading-view .sidebar.open {
+  transform: translateX(0);
+}
+.reading-view .sidebar-account {
+  margin-top: auto;
+}
+.reading-view .mobile-menu,
+.reading-view .mobile-close {
+  display: inline-flex;
+}
+.reading-view .mobile-close {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+}
+.reading-view .sidebar-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: #25272455;
+  z-index: 70;
+}
+.reading-view .app-topbar {
+  border-bottom: 0;
+  padding-inline: 24px;
+}
+.simple-chat {
+  padding-inline: 24px;
+  min-height: 0;
+}
+.chat-avatar-slot,
+.chat-avatar-root {
+  display: contents;
+}
+.simple-chat .conversation-panel {
+  max-width: 760px;
+}
+.simple-chat .conversation-heading {
+  flex-wrap: nowrap;
+  gap: 12px;
+  min-height: 76px;
+}
+.simple-chat .conversation-heading > div:first-child {
+  min-width: 0;
+}
+.simple-chat .change-figure {
+  flex-shrink: 0;
+}
+.simple-chat .messages {
+  min-height: 0;
+}
+.simple-chat .messages:has(.welcome-message) {
+  display: flex;
+  align-items: center;
+}
+.simple-chat .welcome-message {
+  padding-block: 32px;
+  text-align: center;
+  margin-block: auto;
+}
+.simple-chat .welcome-message h1 {
+  font-size: clamp(24px, 3.5vw, 32px);
+  letter-spacing: -0.6px;
+}
+.simple-chat .welcome-description {
+  max-width: none;
+  margin-bottom: 28px;
+  font-size: 14px;
+}
+.figure-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+.figure-picker > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 28px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  text-align: center;
+}
+.figure-picker > button:hover {
+  border-color: var(--primary);
+  background: #faf6f3;
+}
+.figure-seal {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #f4eae4;
+  color: var(--primary);
+  font-family: Georgia, serif;
+  font-size: 21px;
+}
+.figure-seal img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.figure-admin-list > article {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 16px;
+  border-top: 1px solid var(--line);
+}
+.figure-admin-name {
+  flex: 1;
+  min-width: 0;
+}
+.figure-admin-name strong,
+.figure-admin-name small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.figure-admin-name small {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.figure-admin .figure-seal {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  font-size: 18px;
+}
+.figure-editor {
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.figure-optional {
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.figure-model-field {
+  margin-block: 18px;
+  padding: 0 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.figure-model-field > label {
+  margin-top: 12px;
+}
+.figure-model-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.figure-editor .check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.figure-editor .check-row input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.figure-picker strong,
+.figure-picker small {
+  display: block;
+}
+.figure-picker strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.figure-picker small {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.figure-dialog {
+  width: min(680px, calc(100vw - 32px));
+}
+.figure-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.figure-dialog-heading h2 {
+  margin: 0;
+}
+.figure-dialog > p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.chat-options {
+  position: relative;
+  flex-shrink: 0;
+}
+.chat-options > summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  list-style: none;
+  color: var(--muted);
+}
+.chat-options > summary::-webkit-details-marker {
+  display: none;
+}
+.chat-options > summary:hover,
+.chat-options[open] > summary {
+  background: var(--wash);
+}
+.chat-options-panel {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  z-index: 20;
+  width: 220px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 30px #25272414;
+  background: var(--paper);
+}
+.chat-options-panel > button,
+.chat-options-panel > a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 6px;
+  text-decoration: none;
+  text-align: left;
+  color: var(--ink);
+  font-size: 13px;
+}
+.chat-options-panel > button:hover,
+.chat-options-panel > a:hover {
+  background: var(--wash);
+}
+.chat-options-panel .voice-toggle[aria-pressed="true"] {
+  color: var(--primary);
+  background: #faf6f3;
+}
+.simple-chat .composer {
+  border-radius: 16px;
+}
+.simple-chat .mic {
+  justify-content: center;
+  width: 44px;
+  border-radius: 50%;
+}
+.simple-chat .mic:hover,
+.simple-chat .mic.listening {
+  background: #f4eae4;
+}
+.simple-chat .chat-foot {
+  justify-content: center;
+  font-size: 11px;
+}
+@media (max-width: 850px) {
+  .simple-chat.character-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: clamp(180px, 34dvh, 300px) minmax(0, 1fr);
+    height: calc(100dvh - 60px);
+    gap: 12px;
+    padding: 10px 16px;
+  }
+  .simple-chat.character-open .character-stage {
+    width: 100%;
+    max-width: 760px;
+    height: auto;
+    min-height: 0;
+    justify-self: center;
+  }
+  .simple-chat.character-open > .conversation-panel {
+    height: auto;
+    min-height: 0;
+  }
+  .simple-chat.character-open .character-stage-heading {
+    top: 8px;
+    left: 14px;
+  }
+  .simple-chat.character-open .character-stage-heading .eyebrow {
+    display: none;
+  }
+  .simple-chat.character-open .character-stage-heading h2 {
+    font-size: 18px;
+  }
+  .simple-chat.character-open .character-stage #view {
+    inset: 48px 104px 58px 0;
+  }
+  .simple-chat.character-open .stage-tools {
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    right: 6px;
+    bottom: 42px;
+  }
+  .simple-chat.character-open .avatar-caption {
+    display: block;
+    left: 12px;
+    right: 110px;
+    bottom: 48px;
+    max-width: none;
+    transform: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .simple-chat.character-open .avatar-caption .dot {
+    margin-right: 6px;
+  }
+  .simple-chat.character-open .avatar-caption .divider,
+  .simple-chat.character-open .avatar-caption #mouthLabel {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .figure-admin .panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .figure-admin-list > article {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .figure-admin-name {
+    flex-basis: calc(100% - 64px);
+  }
+  .reading-view .app-topbar {
+    padding-inline: 12px;
+  }
+  .simple-chat {
+    padding-inline: 16px;
+  }
+  .simple-chat .conversation-heading {
+    gap: 6px;
+  }
+  .simple-chat .conversation-heading h2 {
+    font-size: 15px;
+  }
+  .simple-chat .conversation-heading p {
+    font-size: 10px;
+  }
+  .figure-picker {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .figure-picker > button {
+    flex-direction: row;
+    padding: 16px 20px;
+    gap: 16px;
+    text-align: left;
+  }
+  .figure-seal {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    font-size: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reading-view .sidebar {
+    transition: none;
+  }
+}

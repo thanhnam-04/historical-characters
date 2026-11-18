@@ -5,3 +5,4 @@ import "./styles/app.css";
 createRoot(document.getElementById("root")).render(<App />);
 
 import "./styles/characters.css";
+import "./styles/simple-chat.css";

@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { Upload, Check, Trash2, Box } from "lucide-react";
 import Avatar from "../../../components/DragonAvatar.jsx";
-import { write } from "../../../services/api.js";
+import { api, write } from "../../../services/api.js";
+import ModelOptimizationInfo, {
+  modelProcessing,
+} from "./ModelOptimizationInfo.jsx";
 
 export default function CharactersPanel({ data, me, notify, onSaved }) {
   const [items, setItems] = useState(data.items);
@@ -14,14 +17,39 @@ export default function CharactersPanel({ data, me, notify, onSaved }) {
   const request = useRef(null);
   useEffect(() => () => request.current?.abort(), []);
   const model = items.find((item) => item.id === selected) || items[0];
+  const processing = items.some(modelProcessing);
+  useEffect(() => {
+    if (!processing) return;
+    const controller = new AbortController();
+    let fetching = false;
+    const timer = setInterval(async () => {
+      if (fetching) return;
+      fetching = true;
+      try {
+        const result = await api("admin/characters", {
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted && Array.isArray(result.items))
+          setItems(result.items);
+      } catch {
+        /* Keep uploaded items available for a later retry. */
+      } finally {
+        fetching = false;
+      }
+    }, 1500);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [processing]);
   async function upload(event) {
     event.preventDefault();
     if (!file) return;
     if (
       !file.name.toLowerCase().endsWith(".glb") ||
-      file.size > 100 * 1024 * 1024
+      file.size > 500 * 1024 * 1024
     ) {
-      notify("Chọn file .glb tối đa 100 MB.");
+      notify("Chọn file .glb tối đa 500 MB.");
       return;
     }
     setBusy(true);
@@ -59,7 +87,9 @@ export default function CharactersPanel({ data, me, notify, onSaved }) {
       form.reset();
       setFile(null);
       setName("");
-      notify("Đã tải mô hình. Xem thử rồi bấm Áp dụng cho người dùng.");
+      notify(
+        "Đã tải mô hình. Vào Nhân vật lịch sử để gắn mô hình này vào nhân vật.",
+      );
     };
     xhr.onerror = () => {
       setBusy(false);
@@ -79,7 +109,9 @@ export default function CharactersPanel({ data, me, notify, onSaved }) {
       notify(
         method === "DELETE"
           ? "Đã xóa mô hình."
-          : "Đã áp dụng nhân vật. Trang trò chuyện sẽ tải nhân vật này.",
+          : path.endsWith("/optimize")
+            ? "Đã đưa mô hình vào hàng đợi tối ưu."
+            : "Đã đặt mô hình mặc định cho hội thoại cũ.",
       );
     } catch (error) {
       notify(error.message);
@@ -91,16 +123,19 @@ export default function CharactersPanel({ data, me, notify, onSaved }) {
     <div className="character-manager">
       <div className="character-library">
         <form className="panel character-upload" onSubmit={upload}>
-          <span className="eyebrow">THÊM NGƯỜI BẠN MỚI</span>
-          <h2>Tải nhân vật 3D</h2>
-          <p>GLB 2.0 · tối đa 100 MB · texture nhúng trong file.</p>
+          <span className="eyebrow">THƯ VIỆN 3D</span>
+          <h2>Tải mô hình 3D</h2>
+          <p>GLB 2.0 · tối đa 500 MB · texture nhúng trong file.</p>
+          <p className="field-help">
+            Tự tối ưu sau khi tải lên, ưu tiên chất lượng và giữ bản gốc.
+          </p>
           <label>
-            Tên nhân vật
+            Tên mô hình
             <input
               maxLength={80}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Ví dụ: Rồng nhỏ"
+              placeholder="Ví dụ: Mô hình Trần Hưng Đạo"
               disabled={busy}
             />
           </label>
@@ -136,7 +171,7 @@ export default function CharactersPanel({ data, me, notify, onSaved }) {
           </button>
         </form>
         <section className="panel">
-          <h2>Thư viện nhân vật</h2>
+          <h2>Thư viện mô hình</h2>
           <div className="model-list">
             {items.map((item) => (
               <button
@@ -155,7 +190,7 @@ export default function CharactersPanel({ data, me, notify, onSaved }) {
                   <strong>{item.name}</strong>
                   <small>
                     {item.builtin
-                      ? "Nhân vật mặc định"
+                      ? "Mô hình mặc định cho hội thoại cũ"
                       : (item.bytes / 1048576).toFixed(1) + " MB"}
                   </small>
                 </span>
@@ -168,15 +203,34 @@ export default function CharactersPanel({ data, me, notify, onSaved }) {
         </section>
       </div>
       <section className="character-preview">
-        <Avatar key={model.id} model={model} />
+        {modelProcessing(model) ? (
+          <div className="panel">
+            <h2>Đang tối ưu mô hình…</h2>
+            <p>Bạn có thể rời trang rồi quay lại. Bản gốc đã được lưu.</p>
+          </div>
+        ) : (
+          <Avatar key={model.id} model={model} />
+        )}
         <div className="panel">
           <span className="eyebrow">XEM TRƯỚC</span>
           <h2>{model.name}</h2>
+          <ModelOptimizationInfo model={model} />
           <p>
             GLB có thể chứa animation. Khẩu hình chỉ hoạt động khi mô hình có
             các morph target tương thích; tải file lên không tự tạo khẩu hình.
           </p>
           <div className="model-actions">
+            {!model.builtin && model.optimization?.status !== "ready" && (
+              <button
+                className="btn"
+                disabled={busy || modelProcessing(model)}
+                onClick={() =>
+                  action("admin/characters/" + model.id + "/optimize", "POST")
+                }
+              >
+                Tối ưu 3D
+              </button>
+            )}
             <button
               className="btn primary"
               disabled={busy || model.id === data.activeId}
@@ -187,7 +241,7 @@ export default function CharactersPanel({ data, me, notify, onSaved }) {
               <Check size={16} />
               {model.id === data.activeId
                 ? "Đang được sử dụng"
-                : "Áp dụng cho người dùng"}
+                : "Mặc định cho hội thoại cũ"}
             </button>
             {!model.builtin && model.id !== data.activeId && (
               <button

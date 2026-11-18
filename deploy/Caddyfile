@@ -1,0 +1,20 @@
+{$APP_DOMAIN:localhost} {
+    @private path /internal/* /docs* /redoc* /openapi.json
+    respond @private 404
+    encode zstd gzip
+    @regular not path /api/admin/characters
+    request_body @regular {
+        max_size 256KB
+    }
+    request_body /api/admin/characters {
+        max_size 525MB
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+    }
+    reverse_proxy web:8767 {
+        flush_interval -1
+    }
+}

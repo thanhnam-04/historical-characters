@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import httpx
 
-from app.services.openrouter import OpenRouter
+from ai_service.provider import OpenRouter
 
 
 def test_catalog_merges_tts_voices_and_can_show_paid_choices_without_enabling_them():

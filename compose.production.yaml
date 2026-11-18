@@ -1,0 +1,78 @@
+services:
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in the deployment environment}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      app:
+        ipv4_address: 172.30.86.2
+  web:
+    build: .
+    image: historical-characters:${RELEASE_TAG:-local}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    env_file: backend/.env
+    environment:
+      APP_ENV: production
+      PUBLIC_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN}
+      AI_SERVICE_URL: http://ai-service:8768
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Set a separate strong AI_SERVICE_TOKEN}
+      REGISTRATION_ENABLED: "false"
+      REQUIRE_KNOWLEDGE: "true"
+    command: ["python", "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8767", "--proxy-headers", "--forwarded-allow-ips", "172.30.86.2", "--no-access-log"]
+    volumes:
+      - ./backend/data:/app/backend/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8767/api/ready',timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      ai-service:
+        condition: service_healthy
+    mem_limit: 768m
+    cpus: 1.0
+    networks: [app]
+  ai-service:
+    image: historical-characters:${RELEASE_TAG:-local}
+    build: .
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      APP_ENV: production
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Set AI_SERVICE_TOKEN}
+      AI_MAX_CONCURRENT: ${AI_MAX_CONCURRENT:-8}
+      AI_REQUEST_TIMEOUT: ${AI_REQUEST_TIMEOUT:-90}
+    command: ["python", "-m", "uvicorn", "ai_service.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8768", "--no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8768/ready',timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+    cpus: 1.0
+    networks: [app]
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 172.30.86.0/24
+volumes:
+  caddy_data:
+  caddy_config:

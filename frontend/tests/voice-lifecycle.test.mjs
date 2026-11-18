@@ -65,7 +65,7 @@ test("Speech updates belong to their own mounted stage and are ignored after tea
   avatar.beginSpeech();
   assert.equal(label.textContent, "Long Vân đang nói");
   avatar.endSpeech();
-  assert.equal(mouth.textContent, "Rồng 3D tương tác");
+  assert.equal(mouth.textContent, "Khẩu hình sẵn sàng");
   avatar.stage.isConnected = false;
   label.textContent = "detached";
   avatar.beginSpeech();

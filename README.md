@@ -4,8 +4,34 @@ Frontend dùng **React với JavaScript/JSX và Vite**. Backend dùng **Python/F
 SQLite và HTTPX. Không có backend Node.js, Next.js, Vinext hoặc mã TypeScript.
 Node.js chỉ dùng để phát triển, build và kiểm thử giao diện.
 
-Dự án nằm tại `C:\Users\ADMIN\Downloads\nhan vat lich su\historical-characters`.
+Ứng dụng chạy bằng hai tiến trình riêng:
+
+- **Web app — cổng 8767:** phục vụ React, tài khoản, phiên đăng nhập, SQLite,
+  hội thoại, cấu hình quản trị và hạn mức.
+- **AI service — cổng 8768:** gọi OpenRouter cho chat streaming, TTS, kiểm tra
+  kết nối và danh sách model. Không mở database hoặc quản lý tài khoản.
+
+Luồng yêu cầu: trình duyệt → web app → AI service → OpenRouter. Trình duyệt
+chỉ gọi web app. Web gửi cấu hình và key đã lưu trong quản trị cho AI service
+qua HTTP nội bộ; AI service không lưu chúng. Không tự gọi trực tiếp OpenRouter
+khi AI service ngừng hoạt động.
+
+Dự án được chạy từ thư mục checkout hiện tại.
 Mã nguồn giao diện nằm trong `frontend/src`; backend Python nằm trong `backend/app`.
+
+## Bản thử nghiệm đã triển khai
+
+- Giao diện tập trung vào chat; tự hiện 3D khi nhân vật có mô hình, lưu bản nháp trong phiên trình duyệt,
+  mã gửi chống tạo tin nhắn/lượt dùng trùng khi thử lại.
+- Quản trị → Tài liệu lịch sử: nhập bản nháp, kiểm tra và duyệt. Chỉ tài liệu đã duyệt
+  được tìm kiếm bằng FTS5 và đưa làm ngữ cảnh. Nguồn được lưu cùng câu trả lời.
+- Người dùng có thể báo thông tin sai và xóa vĩnh viễn hội thoại đã lưu trữ bằng xác nhận riêng.
+- Giới hạn yêu cầu toàn hệ thống, phục hồi job hết hạn, readiness và request ID.
+- Backup mã hóa gồm DB, mô hình và cấu hình phục hồi; restore vào thư mục mới.
+
+Xem [phạm vi sản phẩm](docs/PRODUCT_BRIEF.md), [runbook vận hành](docs/OPERATIONS.md)
+và [trạng thái thực hiện](EXECUTION_STATUS.md). Chưa có tài liệu lịch sử được
+người phụ trách duyệt hoặc kết quả thử nghiệm với người dùng thật chỉ nhờ cài mã nguồn.
 
 ## Chạy trên máy
 
@@ -14,11 +40,45 @@ Mở `start-web.cmd`, giữ cửa sổ đó chạy và vào:
 - Website: http://127.0.0.1:8767/login
 - API tương tác: http://127.0.0.1:8767/docs
 - Kiểm tra server: http://127.0.0.1:8767/api/health
+- Kiểm tra AI service: http://127.0.0.1:8768/health
+
+`/api/health` có trường `frontendBuild` để đối chiếu bản giao diện đang được
+phục vụ. Cùng số phiên bản backend chưa bảo đảm đang xem cùng một bản build.
+
+Trên Linux, chạy từ thư mục gốc dự án:
+
+```bash
+backend/.venv/bin/python scripts/run.py
+```
+
+Script khởi động cả hai tiến trình, dừng cả hai khi nhấn Ctrl+C hoặc một tiến
+trình thoát. Đổi cổng bằng `--port 8777 --ai-port 8778`; khi đổi cổng web,
+cập nhật `PUBLIC_ORIGIN` tương ứng trong `backend/.env`.
+
+Script tự build lại khi mã nguồn hoặc tài nguyên frontend thay đổi, kể cả khi
+đã có thư mục `dist`. HTML luôn được kiểm tra lại với máy chủ khi điều hướng.
+Để mở web trên một địa chỉ LAN cụ thể, thêm `--host <IP-của-máy>`;
+AI service vẫn chỉ nghe trên `127.0.0.1`.
+
+Để chạy và khởi động lại từng phần độc lập, mở hai terminal ở thư mục gốc:
+
+```bash
+backend/.venv/bin/python scripts/run.py --service ai --ai-port 8768
+backend/.venv/bin/python scripts/run.py --service web --port 8767
+```
+
+`AI_SERVICE_URL` trong `backend/.env` trỏ web đến AI service (mặc định
+`http://127.0.0.1:8768`). Chế độ chạy cả hai tự đặt URL theo `--ai-port`.
+`AI_SERVICE_TOKEN` phải giống nhau ở hai tiến trình; trên máy local nếu bỏ
+trống, token được suy ra từ `APP_SECRET`. Khi triển khai độc lập, đặt token
+riêng đủ mạnh trên cả hai và dùng mạng riêng hoặc HTTPS. Các endpoint
+`/internal/*` yêu cầu token; `/health` chỉ báo tiến trình còn hoạt động,
+không xác nhận key OpenRouter. Kiểm tra key bằng trang quản trị.
 
 Python phục vụ cả API và bản React đã build trên cùng cổng 8767. Bản bàn giao đã
 cài môi trường Python và build sẵn frontend. Máy mới cần Python 3.10+; lần đầu
-chạy có thể cần tải thư viện. Nếu chưa có `frontend/dist`, cần thêm Node.js 22.13+
-để script tự build giao diện.
+chạy có thể cần tải thư viện. Khi chưa có `frontend/dist` hoặc frontend đã thay
+đổi, cần thêm Node.js 22.13+ để script tự build giao diện.
 
 Database nằm ở `backend/data/app.sqlite3`; biến môi trường nằm ở `backend/.env`.
 Khi có database cũ, **giữ nguyên APP_SECRET** để đọc mật khẩu và key đã mã hóa.
@@ -43,6 +103,7 @@ frontend/
     styles/app.css       # CSS đã định dạng, gồm giao diện mobile
   public/dragon/         # GLB có khẩu hình, bộ điều khiển và Three.js
 backend/
+  ai_service/            # Tiến trình AI riêng, HTTP API nội bộ và OpenRouter
   app/
     main.py              # Factory ứng dụng, middleware, static files
     api/                 # Router: auth, profile, conversations, admin
@@ -58,7 +119,8 @@ scripts/
   backup.py              # Sao lưu SQLite nhất quán
 ```
 
-Ví dụ: đổi cách gọi OpenRouter ở `backend/app/services/openrouter.py`, đổi luồng
+Ví dụ: đổi cách gọi OpenRouter ở `backend/ai_service/provider.py`, hợp đồng gọi
+AI của web ở `backend/app/services/ai_client.py`, đổi luồng
 chat ở `frontend/src/features/chat/useChatController.js`, sửa form AI ở
 `frontend/src/features/admin/components/AIConfigForm.jsx`.
 
@@ -71,7 +133,13 @@ Mở terminal thứ nhất ở `backend`:
 .\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8767
 ```
 
-Mở terminal thứ hai ở `frontend`:
+Mở terminal thứ hai ở `backend` để chạy AI service:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn ai_service.main:create_app --factory --reload --host 127.0.0.1 --port 8768
+```
+
+Mở terminal thứ ba ở `frontend`:
 
 ```powershell
 npm ci
@@ -105,8 +173,8 @@ Tình trạng miễn phí và khả năng đáp ứng của model do OpenRouter 
 ```powershell
 # Trong backend
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check app tests
-.\.venv\Scripts\python.exe -m ruff format --check app tests
+.\.venv\Scripts\python.exe -m ruff check app ai_service tests
+.\.venv\Scripts\python.exe -m ruff format --check app ai_service tests
 # Trong frontend
 npm run lint
 npm test
@@ -127,25 +195,107 @@ backend\.venv\Scripts\python.exe scripts\backup.py
 Giữ riêng cả file database lẫn `backend/.env`. Khi phục hồi, dừng server rồi
 đặt database vào `backend/data/app.sqlite3` và khôi phục đúng `.env` đi kèm.
 
+## Kiểm thử bổ sung
+
+```bash
+# Từ thư mục gốc; dùng provider giả, không gọi OpenRouter thật
+backend/.venv/bin/python scripts/load_smoke.py
+backend/.venv/bin/python scripts/evaluate.py
+# Trong frontend; cài Chromium trước lần chạy đầu
+npx playwright install chromium
+npm run test:e2e
+```
+
+Chạy Docker smoke test sau khi build image:
+
+```bash
+docker build -t historical-characters:pilot .
+backend/.venv/bin/python scripts/container_smoke.py
+```
+
+Bộ 50 câu trong `evals/history-pilot.json` chờ bổ sung đáp án/nguồn chuẩn và
+người duyệt. `evaluate.py` không gọi AI và không tự đánh dấu chất lượng đạt.
+
 ## Đưa lên server
 
 Backend này cần môi trường chạy Python. Link Sites/Cloudflare Worker của bản
 trước không chạy FastAPI; bản Python chạy ở địa chỉ local hoặc host Python riêng.
-Dockerfile đã có để đóng gói lên VPS hoặc nền tảng hỗ trợ container:
+Dockerfile và Compose đóng gói thành hai container riêng:
 
 ```powershell
-docker build -t historical-characters .
-docker run --rm -p 127.0.0.1:8767:8767 --env-file backend/.env -v "${PWD}/backend/data:/app/backend/data" historical-characters
+docker compose up --build -d
 ```
 
 Ví dụ trên dùng local và chưa cần HTTPS. Khi dùng domain công khai, cấu hình
 `PUBLIC_ORIGIN=https://domain-cua-ban`, reverse proxy HTTPS và volume lưu SQLite.
-Khởi tạo admin ở localhost trước khi công khai. Docker cần được kiểm tra trên
-máy có Docker; không nằm trong kiểm thử local của lần bàn giao này.
+Khởi tạo admin ở localhost trước khi công khai. Bản đóng gói và HTTPS local đã có kiểm thử tự động. Domain, chứng chỉ công khai,
+backup ngoài máy và giám sát cần được cấu hình trên môi trường triển khai thật.
 
 Mô hình rồng: OSCAR CREATIVO, CC BY-NC 4.0. Giữ phần ghi công trong giao diện;
 tài sản này dành cho mục đích phi thương mại.
 
-## Nhân vật 3D
+Production dùng file độc lập `compose.production.yaml` với Caddy HTTPS;
+đọc [hướng dẫn vận hành](docs/OPERATIONS.md) trước khi chạy. AI service chỉ ở mạng
+nội bộ, đăng ký công khai tắt và chế độ có tài liệu duyệt được bật. Compose local
+vẫn dùng loopback; cổng AI không publish ra host khi chạy Docker.
 
-Vào Quản trị → Nhân vật 3D. Tải GLB 2.0 có texture nhúng (tối đa 100 MB), xem thử rồi bấm Áp dụng cho người dùng. File lưu trong `backend/data/models/`; cần sao lưu thư mục này cùng database và `.env`. Chỉ admin được tải/chọn/xóa mô hình. Không xóa được mô hình đang dùng hoặc rồng mặc định. Mô hình không có morph target vẫn hiển thị nhưng không tự có khẩu hình.
+## Chọn model AI
+
+Vào **Quản trị → Cấu hình AI**. Khung **Model AI trò chuyện** nằm đầu trang;
+bấm danh sách **Model chat** để chọn trực tiếp. Danh mục lấy từ OpenRouter,
+chia nhóm miễn phí/có phí; model chỉ tạo giọng đọc không nằm trong danh sách chat.
+Bỏ tích **Chỉ cho phép model miễn phí** để mở nhóm có phí, rồi bấm **Lưu cấu hình**.
+Bật lại chế độ miễn phí khi đang chọn model có phí sẽ chuyển lựa chọn chat về
+`openrouter/free`. Thay đổi chỉ được áp dụng sau khi lưu.
+
+Nếu lấy danh sách lỗi, giao diện báo lỗi và giữ model đã lưu; bấm **Tải lại
+danh sách** để thử lại. Model này dùng chung cho các nhân vật và yêu cầu chat mới.
+
+## Nhân vật lịch sử
+
+Vào Quản trị → Nhân vật lịch sử → Thêm nhân vật. Nhập tên, thời kỳ, giới thiệu
+và hướng dẫn cách trả lời. Bật **Hiển thị cho người dùng** rồi lưu để nhân vật
+xuất hiện trong màn hình chọn của user. Nhân vật mới mặc định ở chế độ ẩn.
+Ba nhân vật có sẵn cũng nằm trong database và có thể sửa hoặc ẩn tại đây.
+
+Ảnh đại diện (link HTTP/HTTPS), giọng OpenRouter và mô hình 3D đều là tùy chọn.
+Không có ảnh thì dùng tên viết tắt; không có 3D vẫn chat và dùng giọng nói được.
+Giọng để trống dùng cấu hình chung; giọng riêng áp dụng khi dùng TTS OpenRouter.
+User lấy danh sách từ API chung, cập nhật khi quay lại tab và mỗi 30 giây khi
+trang đang hiển thị. Vai AI và giọng đọc được backend đọc từ database cho từng yêu cầu.
+
+Ẩn nhân vật sẽ bỏ nhân vật khỏi danh sách chọn và tạm dừng gửi tin nhắn mới cho
+nhân vật đó; lịch sử cũ vẫn xem được. Bật lại để tiếp tục trò chuyện. Các thay đổi
+không xóa tài khoản, hội thoại hoặc tin nhắn cũ.
+
+## Mô hình 3D
+
+Vào Quản trị → Mô hình 3D để tải GLB 2.0 có texture nhúng (tối đa 500 MB).
+File mới được tự tối ưu trong nền, ưu tiên chất lượng và giữ bản gốc. Admin thấy
+báo cáo dung lượng/bộ nhớ ước tính trước và sau; mô hình đã có trong thư viện có
+nút **Tối ưu 3D**. [Cơ chế, kết quả thử và giới hạn](docs/3d-optimization.md).
+Hoặc vào Nhân vật lịch sử → Gắn 3D: chọn mô hình đã có hoặc bấm **Tải file .glb**
+ngay trong form. Mô hình tải xong được chọn sẵn; bấm **Lưu nhân vật** để gắn vào
+nhân vật. Nút cập nhật cạnh nút tải lấy lại danh sách nếu có mô hình vừa tải từ
+tab khác. Mô hình tự hiển thị ngay khi user chọn nhân vật có gắn 3D hoặc mở lại
+hội thoại với nhân vật đó; trên điện thoại, mô hình ở phía trên khung chat.
+Nút đặt mặc định trong thư viện 3D chỉ áp dụng cho hội thoại cũ chưa chọn nhân vật.
+
+Thư viện hiển thị 3D được tải sớm khi danh sách có nhân vật gắn mô hình. Khung 3D
+hiện tại được giữ nguyên suốt phiên mở trang, kể cả khi chuyển sang hồ sơ/quản
+trị hoặc nhân vật chưa có mô hình. Khi ẩn, bộ hiển thị và chuyển động tạm dừng;
+quay lại dùng cùng canvas và góc nhìn. Nếu đang tải lần đầu, chuyển màn hình
+không hủy quá trình tải. Đổi tên nhân vật hoặc đổi hội thoại dùng cùng mô hình
+không dựng lại 3D.
+
+Các mô hình trước đó được giữ trong bộ nhớ đệm tối đa hai mô hình với tổng dung
+lượng ước tính 256 MiB, không tự hết hạn sau hai phút. Mô hình quá lớn hoặc vượt
+giới hạn sẽ được giải phóng khi đổi mô hình; lỗi/mất WebGL context cần dựng lại.
+Đây là bộ nhớ trong trang hiện tại: F5 hoặc đóng trang vẫn cần dựng lại 3D.
+Lần đầu mở file lớn vẫn phụ thuộc dung lượng mô hình và thiết bị.
+
+File lưu trong `backend/data/models/`; cần sao lưu thư mục này cùng database
+và `.env`. Chỉ admin được tải/chọn/xóa mô hình. Không xóa được mô hình mặc định
+đang dùng cho hội thoại cũ hoặc rồng mặc định. Xóa mô hình khác sẽ bỏ liên kết
+3D của nhân vật và giữ phần chat/voice. Mô hình không có morph target vẫn hiển
+thị nhưng không tự có khẩu hình.

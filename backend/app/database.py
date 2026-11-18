@@ -23,6 +23,20 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
             connection.executescript(Path(__file__).with_name("schema.sql").read_text())
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)"
+            )
+            for migration in sorted(Path(__file__).with_name("migrations").glob("*.sql")):
+                if not connection.execute(
+                    "SELECT 1 FROM schema_migrations WHERE name=?", (migration.name,)
+                ).fetchone():
+                    # One transaction covers both schema changes and their version record.
+                    script = migration.read_text()
+                    connection.executescript("BEGIN IMMEDIATE;\n" + script)
+                    connection.execute(
+                        "INSERT INTO schema_migrations VALUES(?,?)", (migration.name, now())
+                    )
+                    connection.commit()
 
     @contextmanager
     def connect(self):

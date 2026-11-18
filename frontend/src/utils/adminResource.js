@@ -38,6 +38,20 @@ export function validAdminData(tab, data) {
       )
     );
   }
+  if (tab === "figures") {
+    return (
+      Array.isArray(data.items) &&
+      Array.isArray(data.models) &&
+      data.items.every(
+        (item) =>
+          item &&
+          typeof item.id === "string" &&
+          typeof item.name === "string" &&
+          typeof item.published === "boolean" &&
+          typeof item.systemPrompt === "string",
+      )
+    );
+  }
   if (tab === "overview") {
     return (
       !!data.stats &&
@@ -54,8 +68,14 @@ export function validAdminData(tab, data) {
     );
   }
   return (
-    ["users", "conversations", "characters", "audit"].includes(tab) &&
-    Array.isArray(data.items)
+    [
+      "users",
+      "conversations",
+      "characters",
+      "audit",
+      "documents",
+      "reports",
+    ].includes(tab) && Array.isArray(data.items)
   );
 }
 export function loadedAdminResource(key, tab, data) {

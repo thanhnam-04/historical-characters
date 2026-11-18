@@ -6,6 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ai_service.main import create_app as create_ai_app
 from app.core.config import Settings
 from app.main import create_app
 
@@ -65,8 +66,12 @@ def system(tmp_path):
     settings = Settings(
         tmp_path / "test.sqlite3", "test-secret-" * 8, ORIGIN, frontend_dist=tmp_path / "no-build"
     )
-    app = create_app(settings, httpx.MockTransport(provider))
-    with TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+    ai_app = create_ai_app(settings, httpx.MockTransport(provider))
+    app = create_app(settings, httpx.ASGITransport(app=ai_app))
+    with (
+        TestClient(ai_app),
+        TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN}) as client,
+    ):
         yield app, client, provider
 
 

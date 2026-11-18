@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { DragonLipSync, createBodyOnlyClip } from "./assets/DragonLipSync.js";
 
@@ -41,6 +43,10 @@ export class DragonAvatar {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.25;
+    this.ktx2Loader = new KTX2Loader()
+      .setTranscoderPath("/dragon/vendor/addons/libs/basis/")
+      .setWorkerLimit(1)
+      .detectSupport(this.renderer);
     this.host.append(this.renderer.domElement);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = false;
@@ -75,7 +81,7 @@ export class DragonAvatar {
     if (!this.destroyed) this.dirty = true;
   }
   resize() {
-    if (this.destroyed || !this.host.isConnected) return;
+    if (this.destroyed || !this.host?.isConnected) return;
     const { width, height } = this.host.getBoundingClientRect();
     if (!width || !height) return;
     const scale = Math.min(1, 1200 / width, 1000 / height);
@@ -89,17 +95,16 @@ export class DragonAvatar {
     this.invalidate();
   }
   load() {
-    new GLTFLoader().load(
+    const loader = new GLTFLoader();
+    if (this.ktx2Loader) loader.setKTX2Loader(this.ktx2Loader);
+    if (typeof MeshoptDecoder !== "undefined")
+      loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.load(
       this.modelUrl || "/dragon/assets/dragon.glb",
       (gltf) => {
         try {
           if (this.destroyed) {
-            gltf.scene.traverse((o) => {
-              if (o.isMesh) {
-                o.geometry.dispose();
-                for (const material of [o.material].flat()) material.dispose();
-              }
-            });
+            this.disposeResources(gltf.scene);
             return;
           }
           this.root = gltf.scene;
@@ -134,9 +139,19 @@ export class DragonAvatar {
             this.action = this.mixer.clipAction(
               this.lip ? createBodyOnlyClip(clip) : clip,
             );
+          this.motionPreference = !!(
+            this.action &&
+            gltf.parser?.json?.extras?.proceduralRig &&
+            !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")
+              ?.matches
+          );
+          if (this.motionPreference && !this.paused) {
+            this.motion = true;
+            this.action.play();
+          }
           this.viewBody();
           this.ready = true;
-          this.onLoaded?.();
+          this.onLoaded?.(this);
           this.setUi("#loading", "hidden", true);
           this.setUi(
             "#avatarState",
@@ -151,6 +166,7 @@ export class DragonAvatar {
           );
           window.dispatchEvent(new CustomEvent("avatar-ready"));
         } catch (error) {
+          this.failed = true;
           this.onError?.(error);
           this.setUi("#loading", "hidden", true);
         }
@@ -161,15 +177,16 @@ export class DragonAvatar {
           this.setUi(
             "#loadingText",
             "textContent",
-            `Đang đánh thức rồng… ${n}%`,
+            `Đang tải ${this.name}… ${n}%`,
           );
           this.setUi("#loadProgress", "value", n);
         }
       },
       () => {
         if (this.destroyed) return;
+        this.failed = true;
         this.onError?.();
-        this.setUi("#loadingText", "textContent", "Chưa tải được rồng 3D");
+        this.setUi("#loadingText", "textContent", "Chưa tải được nhân vật 3D");
         this.setUi(
           "#loading small",
           "textContent",
@@ -183,8 +200,12 @@ export class DragonAvatar {
   }
   viewHead() {
     if (this.builtin === false) {
-      this.viewBody(); this.camera.position.lerp(this.controls.target, .35);
-      this.fullView = false; this.controls.update(); this.invalidate(); return;
+      this.viewBody();
+      this.camera.position.lerp(this.controls.target, 0.35);
+      this.fullView = false;
+      this.controls.update();
+      this.invalidate();
+      return;
     }
     this.fullView = false;
     this.camera.position.set(0.48, 1.48, 1.2);
@@ -199,11 +220,22 @@ export class DragonAvatar {
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2);
-      const aspect = Math.max(.2, this.camera.aspect);
-      const distance = Math.max(size.y / (2 * Math.tan(halfFov)), size.x / (2 * Math.tan(halfFov) * aspect), .4) * 1.3 + size.z / 2;
+      const aspect = Math.max(0.2, this.camera.aspect);
+      const distance =
+        Math.max(
+          size.y / (2 * Math.tan(halfFov)),
+          size.x / (2 * Math.tan(halfFov) * aspect),
+          0.4,
+        ) *
+          1.3 +
+        size.z / 2;
       this.controls.target.copy(center);
-      this.camera.position.copy(center).add(new THREE.Vector3(distance * .15, distance * .1, distance));
-      this.controls.update(); this.invalidate(); return;
+      this.camera.position
+        .copy(center)
+        .add(new THREE.Vector3(distance * 0.15, distance * 0.1, distance));
+      this.controls.update();
+      this.invalidate();
+      return;
     }
     this.camera.position.set(1.05, 1.04, 2.9);
     this.controls.target.set(0, 0.9, 0);
@@ -212,6 +244,124 @@ export class DragonAvatar {
   }
   toggleCamera() {
     this.fullView ? this.viewHead() : this.viewBody();
+  }
+  canReuse() {
+    return (
+      this.ready &&
+      !this.failed &&
+      !this.destroyed &&
+      !this.renderer.getContext().isContextLost()
+    );
+  }
+  estimateBytes() {
+    let bytes = 16 * 1024 * 1024;
+    const arrays = new Set(),
+      textures = new Set();
+    const countArray = (array) => {
+      if (array && !arrays.has(array)) {
+        arrays.add(array);
+        bytes += 2 * array.byteLength;
+      }
+    };
+    this.scene.traverse((object) => {
+      if (!object.isMesh) return;
+      const geometry = object.geometry;
+      countArray(geometry.index?.array);
+      for (const attribute of Object.values(geometry.attributes))
+        countArray(attribute.array || attribute.data?.array);
+      for (const attributes of Object.values(geometry.morphAttributes))
+        for (const attribute of attributes)
+          countArray(attribute.array || attribute.data?.array);
+      for (const material of [object.material].flat()) {
+        for (const texture of Object.values(material)) {
+          if (!texture?.isTexture || textures.has(texture)) continue;
+          textures.add(texture);
+          const image = texture.image;
+          if (texture.isCompressedTexture) {
+            bytes +=
+              2 *
+              (texture.mipmaps || []).reduce(
+                (total, mip) => total + (mip.data?.byteLength || 0),
+                0,
+              );
+            continue;
+          }
+          const imageBytes =
+            image?.data?.byteLength ||
+            (image?.width || 0) * (image?.height || 0) * 4;
+          bytes += imageBytes * (texture.generateMipmaps ? 8 / 3 : 2);
+        }
+      }
+    });
+    return bytes;
+  }
+  setName(name) {
+    this.name = name || "Long Vân";
+    if (this.ready)
+      this.setUi(
+        "#avatarState",
+        "textContent",
+        this.name + (this.speaking ? " đang nói" : " đang ở đây"),
+      );
+  }
+  pause() {
+    if (this.destroyed || this.paused) return;
+    this.endSpeech();
+    this.motion = false;
+    this.mixer?.stopAllAction();
+    this.lip?.reset();
+    cancelAnimationFrame(this.raf);
+    this.resizeObserver.disconnect();
+    document.removeEventListener("visibilitychange", this.visibilityHandler);
+    this.controls.enabled = false;
+    this.paused = true;
+  }
+  activate() {
+    if (this.destroyed || this.suspended || !this.paused) return;
+    this.paused = false;
+    this.last = 0;
+    this.settleUntil = 0;
+    this.controls.enabled = true;
+    if (this.motionPreference && this.action) {
+      this.motion = true;
+      this.action.play();
+    }
+    this.resizeObserver.observe(this.host);
+    document.addEventListener("visibilitychange", this.visibilityHandler);
+    this.resize();
+    this.invalidate();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+  suspend() {
+    if (this.destroyed || this.suspended) return;
+    this.pause();
+    this.controls.disconnect();
+    this.renderer.domElement.remove();
+    this.onLoaded = this.onError = null;
+    this.host = this.stage = null;
+    this.suspended = true;
+  }
+  resume({ host, name, onLoaded, onError }) {
+    this.host = host;
+    this.stage = host.closest(".dragon-stage");
+    this.name = name;
+    this.onLoaded = onLoaded;
+    this.onError = onError;
+    this.suspended = false;
+    this.last = 0;
+    this.settleUntil = 0;
+    this.host.append(this.renderer.domElement);
+    this.controls.connect(this.renderer.domElement);
+    this.activate();
+    this.setUi("#loading", "hidden", true);
+    this.setUi("#avatarState", "textContent", this.name + " đang ở đây");
+    this.setUi(
+      "#mouthLabel",
+      "textContent",
+      this.lip ? "Khẩu hình sẵn sàng" : "Mô hình không có khẩu hình",
+    );
+    this.onLoaded?.(this);
+    return this;
   }
   destroy() {
     if (this.destroyed) return;
@@ -222,27 +372,41 @@ export class DragonAvatar {
     this.resizeObserver.disconnect();
     document.removeEventListener("visibilitychange", this.visibilityHandler);
     this.controls.dispose();
+    this.ktx2Loader?.dispose();
     this.mixer?.stopAllAction();
-    const textures = new Set();
-    this.scene.traverse((o) => {
-      if (o.isMesh) {
-        o.geometry.dispose();
-        for (const m of [o.material].flat()) {
-          for (const value of Object.values(m))
-            if (value?.isTexture) textures.add(value);
-          m.dispose();
-        }
-      }
-    });
-    for (const t of textures) t.dispose();
+    this.disposeResources(this.scene);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
+  disposeResources(root) {
+    const textures = new Set(),
+      images = new Set(),
+      geometries = new Set(),
+      materials = new Set();
+    root.traverse((o) => {
+      if (o.isMesh) {
+        geometries.add(o.geometry);
+        for (const m of [o.material].flat()) {
+          for (const value of Object.values(m))
+            if (value?.isTexture) textures.add(value);
+          materials.add(m);
+        }
+      }
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+    for (const texture of textures) {
+      if (texture.image) images.add(texture.image);
+      texture.dispose();
+    }
+    for (const bitmap of images) bitmap.close?.();
+  }
   toggleMotion() {
-    if (!this.ready || this.destroyed) return false;
+    if (!this.ready || this.destroyed || this.paused) return false;
     if (!this.action) return false;
     this.motion = !this.motion;
+    this.motionPreference = this.motion;
     if (this.action) {
       if (this.motion) this.action.reset().play();
       else {
@@ -254,7 +418,7 @@ export class DragonAvatar {
     return this.motion;
   }
   beginSpeech(analyser = null) {
-    if (this.destroyed) return;
+    if (this.destroyed || this.paused || this.suspended) return;
     this.speaking = true;
     this.analyser = analyser;
     this.started = performance.now();
@@ -268,7 +432,11 @@ export class DragonAvatar {
     this.setUi(
       "#mouthLabel",
       "textContent",
-      analyser ? "Miệng theo âm lượng" : "Khẩu hình mô phỏng",
+      this.lip
+        ? analyser
+          ? "Miệng theo âm lượng"
+          : "Khẩu hình mô phỏng"
+        : "Mô hình không có khẩu hình",
     );
     this.invalidate();
   }
@@ -285,11 +453,15 @@ export class DragonAvatar {
         ? (this.name || "Long Vân") + " đang ở đây"
         : "Đang tải mô hình",
     );
-    this.setUi("#mouthLabel", "textContent", "Rồng 3D tương tác");
+    this.setUi(
+      "#mouthLabel",
+      "textContent",
+      this.lip ? "Khẩu hình sẵn sàng" : "Mô hình không có khẩu hình",
+    );
     this.invalidate();
   }
   tick(now) {
-    if (this.destroyed) return;
+    if (this.destroyed || this.suspended || this.paused) return;
     this.raf = requestAnimationFrame(this.tick);
     if (document.hidden) return;
     if (now - this.last < 1000 / 30) return;

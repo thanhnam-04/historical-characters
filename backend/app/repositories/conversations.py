@@ -2,17 +2,27 @@ import json
 
 from app.core.errors import AppError
 from app.database import Database, new_id, now
+from app.services.figures import FigureService
+from app.services.knowledge import KnowledgeService
 
 
 class ConversationRepository:
     def __init__(self, db: Database):
         self.db = db
+        self.figures = FigureService(db)
+
+    def with_figure(self, conversation):
+        if conversation.get("figure_id"):
+            conversation["figure"] = self.figures.public(
+                self.figures.get(conversation["figure_id"])
+            )
+        return conversation
 
     def owned(self, conversation_id, user, admin=False):
         row = self.db.one("SELECT * FROM conversations WHERE id=?", conversation_id)
         if not row or (not admin and row["user_id"] != user["id"]):
             raise AppError(404, "Không tìm thấy cuộc trò chuyện.")
-        return row
+        return self.with_figure(row)
 
     def list(self, user_id, archived, offset):
         condition = "IS NOT NULL" if archived else "IS NULL"
@@ -21,19 +31,28 @@ class ConversationRepository:
             user_id,
             offset,
         )
-        return {"items": rows[:50], "hasMore": len(rows) > 50, "nextOffset": offset + 50}
+        return {
+            "items": [self.with_figure(row) for row in rows[:50]],
+            "hasMore": len(rows) > 50,
+            "nextOffset": offset + 50,
+        }
 
-    def create(self, user_id, title):
+    def create(self, user_id, title, figure_id=None):
+        if figure_id:
+            self.figures.get(figure_id, published_only=True)
         conversation_id, timestamp = new_id(), now()
         self.db.execute(
-            "INSERT INTO conversations VALUES(?,?,?,?,?,NULL)",
+            "INSERT INTO conversations(id,user_id,title,created_at,updated_at,deleted_at,figure_id) VALUES(?,?,?,?,?,NULL,?)",
             conversation_id,
             user_id,
             title.strip() or "Cuộc trò chuyện mới",
             timestamp,
             timestamp,
+            figure_id,
         )
-        return self.db.one("SELECT * FROM conversations WHERE id=?", conversation_id)
+        return self.with_figure(
+            self.db.one("SELECT * FROM conversations WHERE id=?", conversation_id)
+        )
 
     def history(self, conversation_id, before=None):
         cursor = 9_007_199_254_740_991
@@ -51,7 +70,7 @@ class ConversationRepository:
             conversation_id,
             cursor,
         )
-        messages = list(reversed(rows[:100]))
+        messages = KnowledgeService(self.db).sources(list(reversed(rows[:100])))
         return {
             "messages": messages,
             "hasMore": len(rows) > 100,
@@ -97,6 +116,7 @@ class ConversationRepository:
                 break
             for row in rows:
                 cursor = row.pop("sequence")
+                KnowledgeService(self.db).sources([row])
                 yield comma + json.dumps(row, ensure_ascii=False)
                 comma = ","
         yield "]}"

@@ -3,9 +3,66 @@ from fastapi import APIRouter, Depends, Query, Request
 from app.api.dependencies import require_admin, services
 from app.database import now
 from app.repositories.users import public_user
-from app.schemas import ConfigUpdate, UserCreate, UserUpdate
+from app.schemas import ConfigUpdate, DocumentUpdate, ReportUpdate, UserCreate, UserUpdate
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
+
+
+@router.get("/documents")
+def documents(request: Request, user=Depends(require_admin)):
+    return {"items": services(request).knowledge.list()}
+
+
+@router.post("/documents", status_code=201)
+def create_document(payload: DocumentUpdate, request: Request, user=Depends(require_admin)):
+    return {"document": services(request).knowledge.save(user, payload)}
+
+
+@router.put("/documents/{document_id}")
+def update_document(
+    document_id: str, payload: DocumentUpdate, request: Request, user=Depends(require_admin)
+):
+    app = services(request)
+    if not app.db.one("SELECT id FROM documents WHERE id=?", document_id):
+        from app.core.errors import AppError
+
+        raise AppError(404, "Không tìm thấy tài liệu.")
+    return {"document": app.knowledge.save(user, payload, document_id)}
+
+
+@router.get("/reports")
+def reports(request: Request, offset: int = Query(0, ge=0), user=Depends(require_admin)):
+    app = services(request)
+    rows = app.db.all(
+        "SELECT r.*,m.content,u.name FROM reports r JOIN messages m ON m.id=r.message_id JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC LIMIT 51 OFFSET ?",
+        offset,
+    )
+    app.db.audit(user["id"], "report.list")
+    return {"items": rows[:50], "hasMore": len(rows) > 50}
+
+
+@router.patch("/reports/{report_id}")
+def update_report(
+    report_id: str, payload: ReportUpdate, request: Request, user=Depends(require_admin)
+):
+    app = services(request)
+    app.db.execute("UPDATE reports SET status=? WHERE id=?", payload.status, report_id)
+    app.db.audit(user["id"], "report.update", report_id, status=payload.status)
+    return {"ok": True}
+
+
+@router.get("/operations")
+def operations(request: Request, user=Depends(require_admin)):
+    app = services(request)
+    return {
+        "requests": request.app.state.request_metrics,
+        "activeAI": app.db.one("SELECT COUNT(*) n FROM locks WHERE expires_at>?", now())["n"],
+        "pendingReports": app.db.one("SELECT COUNT(*) n FROM reports WHERE status='open'")["n"],
+        "approvedDocuments": app.db.one("SELECT COUNT(*) n FROM documents WHERE status='approved'")[
+            "n"
+        ],
+        "dailyLimit": app.settings.daily_ai_limit,
+    }
 
 
 @router.get("/overview")

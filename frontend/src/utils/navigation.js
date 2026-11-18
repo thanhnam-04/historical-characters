@@ -4,7 +4,10 @@ const tabs = [
   "conversations",
   "config",
   "characters",
+  "figures",
   "audit",
+  "documents",
+  "reports",
 ];
 export function readRoute(url) {
   const section = url.searchParams.get("section") || "overview";

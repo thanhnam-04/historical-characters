@@ -2,6 +2,7 @@ backend/.venv/
 backend/.env
 backend/data/
 frontend/node_modules/
+backend/model_optimizer/node_modules/
 frontend/dist/
 frontend/.test-build/
 __pycache__/
@@ -18,3 +19,8 @@ backups/
 .dev.vars
 *.sqlite*
 migration-report.json
+
+# Deployment credentials and browser artifacts
+deploy/*.env
+playwright-report/
+test-results/

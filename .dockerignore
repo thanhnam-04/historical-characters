@@ -9,3 +9,8 @@
 **/.runtime
 **/.git
 backups
+
+**/*.env
+**/.env.*
+**/test-results
+**/playwright-report

@@ -28,12 +28,19 @@ export default function Sidebar({
   logout,
 }) {
   return (
-    <aside className={"sidebar " + (side ? "open" : "")}>
+    <aside
+      id="app-sidebar"
+      aria-label="Điều hướng và lịch sử"
+      inert={page === "chat" && !side ? true : undefined}
+      className={"sidebar " + (side ? "open" : "")}
+    >
       <a className="brand" href="/app">
-        <span className="brand-mark">龍</span>
+        <span className="brand-mark" aria-hidden="true">
+          Sử
+        </span>
         <span>
           {me.config.appName}
-          <small>NGƯỜI BẠN TỪ MÂY</small>
+          <small>Lịch sử Việt Nam</small>
         </span>
       </a>
       <button
@@ -43,22 +50,24 @@ export default function Sidebar({
       >
         <X size={18} />
       </button>
-      <div className="workspace-switch">
-        <button
-          className={page !== "admin" ? "selected" : ""}
-          onClick={() => go("chat")}
-        >
-          <MessageCircle size={15} /> Của bạn
-        </button>
-        {me.user.role === "admin" && (
+      {page === "admin" && (
+        <div className="workspace-switch">
           <button
-            className={page === "admin" ? "selected" : ""}
-            onClick={() => go("admin")}
+            className={page !== "admin" ? "selected" : ""}
+            onClick={() => go("chat")}
           >
-            <ShieldCheck size={15} /> Quản trị
+            <MessageCircle size={15} /> Hỏi đáp
           </button>
-        )}
-      </div>
+          {me.user.role === "admin" && (
+            <button
+              className={page === "admin" ? "selected" : ""}
+              onClick={() => go("admin")}
+            >
+              <ShieldCheck size={15} /> Quản trị
+            </button>
+          )}
+        </div>
+      )}
       {page === "admin" ? (
         <>
           <span className="nav-label">KHÔNG GIAN QUẢN TRỊ</span>
@@ -84,8 +93,8 @@ export default function Sidebar({
         </>
       ) : (
         <>
-          <button className="btn new-chat" onClick={newConversation}>
-            <Plus size={17} /> Cuộc trò chuyện mới
+          <button className="btn new-chat" onClick={() => newConversation()}>
+            <Plus size={17} /> Chọn nhân vật khác
           </button>
           <nav className="main-nav">
             <button
@@ -100,8 +109,13 @@ export default function Sidebar({
               onClick={() => go("profile")}
             >
               <UserRound size={17} />
-              Hồ sơ & lượt dùng
+              Tài khoản
             </button>
+            {me.user.role === "admin" && (
+              <button onClick={() => go("admin")}>
+                <ShieldCheck size={17} /> Quản trị
+              </button>
+            )}
             <button
               className={archived && page === "chat" ? "active" : ""}
               onClick={() => openHistory(true)}
@@ -112,7 +126,7 @@ export default function Sidebar({
           </nav>
           <div className="history-heading">
             <span className="nav-label">
-              {archived ? "HỘI THOẠI ĐÃ LƯU TRỮ" : "NHỮNG CÂU CHUYỆN GẦN ĐÂY"}
+              {archived ? "Đã lưu trữ" : "Hội thoại gần đây"}
             </span>
             <span>{items.length}</span>
           </div>
@@ -121,7 +135,7 @@ export default function Sidebar({
               <p className="sidebar-empty">
                 {archived
                   ? "Chưa có hội thoại được lưu trữ."
-                  : "Câu chuyện đầu tiên đang chờ bạn."}
+                  : "Các cuộc trao đổi của bạn sẽ được lưu ở đây."}
               </p>
             ) : (
               items.map((c) => (
@@ -148,17 +162,6 @@ export default function Sidebar({
               Tải thêm hội thoại
             </button>
           )}
-          <div className="quota-card">
-            <div>
-              <span>Lượt AI hôm nay</span>
-              <strong>
-                {me.used}
-                <small> / {me.user.quota}</small>
-              </strong>
-            </div>
-            <progress max={Math.max(1, me.user.quota)} value={me.used} />
-            <small>Chat và tạo giọng nói đều tính lượt.</small>
-          </div>
         </>
       )}
       <div className="sidebar-account">

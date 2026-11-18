@@ -1,8 +1,9 @@
 """Request validation. API field names stay compatible with the React client."""
 
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 
 class UserIdentity(BaseModel):
@@ -52,6 +53,33 @@ class ProfileUpdate(BaseModel):
 
 class ConversationCreate(BaseModel):
     title: str = Field(default="Cuộc trò chuyện mới", max_length=100)
+    figureId: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+class FigureUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=80)
+    period: str = Field(default="", max_length=120)
+    description: str = Field(default="", max_length=500)
+    systemPrompt: str = Field(default="", max_length=4000)
+    ttsVoice: str = Field(default="", max_length=160)
+    portraitUrl: str = Field(default="", max_length=2000)
+    modelId: str | None = Field(default=None, max_length=36)
+    published: bool = False
+
+    @field_validator("portraitUrl")
+    @classmethod
+    def portrait_url(cls, value):
+        if value:
+            parsed = urlsplit(value)
+            if (
+                parsed.scheme not in ("https", "http")
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("Ảnh đại diện cần là đường dẫn HTTP hoặc HTTPS hợp lệ.")
+        return value
 
 
 class ConversationUpdate(BaseModel):
@@ -61,6 +89,24 @@ class ConversationUpdate(BaseModel):
 
 class ChatMessage(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
+    requestId: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9-]{16,80}$")
+
+
+class DocumentUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    author: str = Field(min_length=1, max_length=160)
+    url: HttpUrl
+    topic: str = Field(min_length=1, max_length=100)
+    content: str = Field(min_length=1, max_length=30000)
+    status: Literal["draft", "approved"] = "draft"
+
+
+class MessageReport(BaseModel):
+    reason: str = Field(min_length=5, max_length=2000)
+
+
+class ReportUpdate(BaseModel):
+    status: Literal["open", "resolved"]
 
 
 class SpeechRequest(BaseModel):
@@ -81,7 +127,9 @@ class UserUpdate(BaseModel):
 class AIConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     appName: str = Field(default="Historical Characters", min_length=1, max_length=80)
-    welcome: str = Field(default="Mình nghe đây. Bạn muốn kể chuyện gì hôm nay?", max_length=400)
+    welcome: str = Field(
+        default="Bạn muốn tìm hiểu về sự kiện, nhân vật hay một giai đoạn lịch sử?", max_length=400
+    )
     chatModel: str = Field(default="openrouter/free", min_length=1, max_length=160)
     ttsModel: str = Field(default="fish-audio/s2.1-pro-free:free", max_length=160)
     ttsVoice: str = Field(default="", max_length=160)

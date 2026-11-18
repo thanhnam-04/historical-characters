@@ -18,7 +18,9 @@ class AuthenticationService:
         if not bootstrap and not initialized:
             raise AppError(409, "Admin cần khởi tạo hệ thống trước.")
         config = self.config.get()
-        if not bootstrap and not config.registrationOpen:
+        if not bootstrap and (
+            not config.registrationOpen or not self.settings.registration_enabled
+        ):
             raise AppError(403, "Trang đang tạm đóng đăng ký.")
         hashed = await run_in_threadpool(password_hash, payload.password, self.settings.app_secret)
         user = self.users.create(

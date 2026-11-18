@@ -1,4 +1,4 @@
-import { GptPicker, VoicePicker } from "./ModelVoicePicker.jsx";
+import { ChatModelPicker, VoicePicker } from "./ModelVoicePicker.jsx";
 import { useEffect, useRef, useState } from "react";
 import { ShieldCheck, LoaderCircle, Check, AlertCircle } from "lucide-react";
 import { api, write } from "../../../services/api.js";
@@ -11,6 +11,7 @@ export default function AIConfigForm({ data, me, notify, refreshMe, onSaved }) {
   const [clear, setClear] = useState(false);
   const [testBusy, setTestBusy] = useState(false);
   const [modelError, setModelError] = useState("");
+  const [modelsLoading, setModelsLoading] = useState(true);
   const [modelRevision, setModelRevision] = useState(0);
   const [checking, setChecking] = useState(false);
   const [ttsModel, setTtsModel] = useState(data?.config?.ttsModel || "");
@@ -20,6 +21,7 @@ export default function AIConfigForm({ data, me, notify, refreshMe, onSaved }) {
   useEffect(() => {
     const controller = new AbortController();
     setModelError("");
+    setModelsLoading(true);
     api("admin/models?include_paid=true", { signal: controller.signal })
       .then((d) => {
         if (!Array.isArray(d.items))
@@ -34,6 +36,9 @@ export default function AIConfigForm({ data, me, notify, refreshMe, onSaved }) {
       })
       .catch((e) => {
         if (!controller.signal.aborted) setModelError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setModelsLoading(false);
       });
     return () => controller.abort();
   }, [modelRevision]);
@@ -126,6 +131,54 @@ export default function AIConfigForm({ data, me, notify, refreshMe, onSaved }) {
       <div>
         <section className="panel">
           <div className="panel-heading">
+            <h2>Model AI trò chuyện</h2>
+            <button
+              type="button"
+              className="text-button"
+              disabled={modelsLoading}
+              onClick={() => setModelRevision((n) => n + 1)}
+            >
+              {modelsLoading ? "Đang tải…" : "Tải lại danh sách"}
+            </button>
+          </div>
+          <label className="check-line">
+            <input
+              name="freeOnly"
+              type="checkbox"
+              checked={freeOnly}
+              onChange={(event) => {
+                const next = event.target.checked;
+                setFreeOnly(next);
+                if (
+                  next &&
+                  chatModel !== "openrouter/free" &&
+                  !chatModel.endsWith(":free")
+                )
+                  setChatModel("openrouter/free");
+              }}
+            />
+            Chỉ cho phép model miễn phí
+          </label>
+          {modelsLoading && (
+            <p className="field-help" role="status">
+              Đang lấy danh sách model từ OpenRouter…
+            </p>
+          )}
+          {modelError && (
+            <div className="form-error" role="alert">
+              {modelError} Bạn có thể bấm Tải lại danh sách; model đã lưu vẫn
+              được giữ.
+            </div>
+          )}
+          <ChatModelPicker
+            models={models}
+            freeOnly={freeOnly}
+            value={chatModel}
+            onChange={setChatModel}
+          />
+        </section>
+        <section className="panel">
+          <div className="panel-heading">
             <h2>Kết nối OpenRouter</h2>
             <span className={"badge " + (data.keyConfigured ? "green" : "")}>
               {data.keyConfigured ? "Đã có key trên server" : "Chưa kết nối"}
@@ -177,47 +230,8 @@ export default function AIConfigForm({ data, me, notify, refreshMe, onSaved }) {
         </section>
         <section className="panel">
           <div className="panel-heading">
-            <h2>Cách Long Vân trò chuyện</h2>
+            <h2>Cách nhân vật trả lời</h2>
           </div>
-          {modelError && (
-            <div className="form-error" role="alert">
-              {modelError}
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setModelRevision((n) => n + 1)}
-              >
-                Tải lại danh sách
-              </button>
-            </div>
-          )}
-          <GptPicker
-            models={models}
-            freeOnly={freeOnly}
-            value={chatModel}
-            onChange={setChatModel}
-          />
-          <label>
-            Model chat
-            <input
-              name="chatModel"
-              value={chatModel}
-              onChange={(event) => setChatModel(event.target.value)}
-              list="chat-models"
-              required
-              maxLength={160}
-            />
-          </label>
-          <datalist id="chat-models">
-            <option value="openrouter/free" />
-            {models
-              .filter((m) => m.output.includes("text") && (!freeOnly || m.free))
-              .map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-          </datalist>
           <label>
             Hướng dẫn dành cho AI
             <textarea
@@ -239,18 +253,6 @@ export default function AIConfigForm({ data, me, notify, refreshMe, onSaved }) {
               required
             />
           </label>
-          <label className="check-line">
-            <input
-              name="freeOnly"
-              type="checkbox"
-              checked={freeOnly}
-              onChange={(event) => setFreeOnly(event.target.checked)}
-            />
-            Chỉ cho phép model miễn phí
-          </label>
-          <p className="field-help">
-            Không tự chuyển sang model trả phí khi gặp lỗi hoặc hết lượt.
-          </p>
         </section>
         <section className="panel">
           <div className="panel-heading">

@@ -1,35 +1,56 @@
-export function GptPicker({ models, freeOnly, value, onChange }) {
-  const gpts = models.filter(
-    (model) =>
-      model.id.startsWith("openai/gpt-") &&
-      model.output.includes("text") &&
-      !model.id.includes(":batch") &&
-      !model.output.includes("image"),
+export function ChatModelPicker({ models, freeOnly, value, onChange }) {
+  const choices = models.filter(
+    (model) => model.output.includes("text") && model.id !== "openrouter/free",
   );
+  const free = choices.filter((model) => model.free);
+  const paid = choices.filter((model) => !model.free);
+  const savedOnly =
+    value !== "openrouter/free" && !choices.some((model) => model.id === value);
   return (
     <div className="model-picker">
       <label>
-        Chọn nhanh GPT
+        Model chat
         <select
-          aria-label="Chọn model GPT"
-          disabled={freeOnly}
-          value={gpts.some((model) => model.id === value) ? value : ""}
-          onChange={(event) => {
-            if (event.target.value) onChange(event.target.value);
-          }}
+          name="chatModel"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          required
+          aria-describedby="chat-model-help"
         >
-          <option value="">Chọn một model GPT…</option>
-          {gpts.map((model) => (
-            <option key={model.id} value={model.id}>
-              {model.name} · Có phí
+          {savedOnly && (
+            <option value={value}>
+              {value} · Đang lưu, chưa có trong danh sách
             </option>
-          ))}
+          )}
+          <optgroup label="Miễn phí">
+            <option value="openrouter/free">
+              OpenRouter · Tự chọn model miễn phí
+            </option>
+            {free.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.name || model.id}
+              </option>
+            ))}
+          </optgroup>
+          {paid.length > 0 && (
+            <optgroup label="Có phí" disabled={freeOnly}>
+              {paid.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.name || model.id} · Có phí
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </label>
-      <p className="field-help">
+      <p className="field-help" id="chat-model-help">
         {freeOnly
-          ? "Bỏ chọn “Chỉ cho phép model miễn phí” bên dưới để chọn GPT."
-          : "GPT dùng số dư OpenRouter của admin. Chọn model rồi bấm Lưu cấu hình."}
+          ? "Bỏ chọn “Chỉ cho phép model miễn phí” ở trên để chọn model có phí."
+          : "Model có phí dùng số dư OpenRouter của admin."}{" "}
+        Bấm Lưu cấu hình để áp dụng cho các yêu cầu chat tiếp theo.
+      </p>
+      <p className="field-help">
+        Mã model đang chọn: <code>{value}</code>
       </p>
     </div>
   );

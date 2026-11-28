@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { Focus, Play, Info, Maximize, RotateCcw, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState, useId } from "react";
+import { Info, X } from "lucide-react";
+import CameraControls from "./CameraControls.jsx";
 import { api } from "../services/api.js";
 import { avatarCache, loadAvatarModule } from "../services/avatarRuntime.js";
 
@@ -19,6 +20,7 @@ export default function Avatar({
   const activeRef = useRef(active);
   activeRef.current = active;
   const nameRef = useRef(model?.name);
+  const helpId = useId();
   nameRef.current = model?.name;
   const modelId = model?.id;
   const modelUrl = model?.url;
@@ -48,6 +50,7 @@ export default function Avatar({
           modelUrl: selected.url,
           name: nameRef.current || selected.name,
           builtin: selected.id === "default",
+          framing: stageId === "chat-character" ? "close" : "full",
           onLoaded: (avatar) => {
             if (!gone) {
               setReady(true);
@@ -88,7 +91,7 @@ export default function Avatar({
       }
       instance.current = null;
     };
-  }, [modelId, modelUrl, revision, reuse]);
+  }, [modelId, modelUrl, revision, reuse, stageId]);
   useLayoutEffect(() => {
     if (model?.name) instance.current?.setName(model.name);
   }, [model?.name]);
@@ -137,7 +140,56 @@ export default function Avatar({
         </button>
       )}
       <div className="character-floor" aria-hidden="true" />
-      <div id="view" ref={host} />
+      <div
+        id="view"
+        ref={host}
+        className="camera-viewport"
+        tabIndex={0}
+        role="region"
+        aria-label={
+          "Góc nhìn 3D của " + (model?.name || character?.name || "nhân vật")
+        }
+        aria-describedby={helpId}
+        onPointerDown={() => host.current?.focus({ preventScroll: true })}
+        onDoubleClick={() => instance.current?.viewBody()}
+        onKeyDown={(event) => {
+          const viewer = instance.current;
+          if (
+            !ready ||
+            !viewer ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey
+          )
+            return;
+          const key = event.key.toLowerCase();
+          if (
+            [
+              "+",
+              "=",
+              "-",
+              "_",
+              "0",
+              "h",
+              "arrowleft",
+              "arrowright",
+              "arrowup",
+              "arrowdown",
+            ].includes(key)
+          )
+            event.preventDefault();
+          if (key === "+" || key === "=") viewer.zoomBy?.(1.2);
+          else if (key === "-" || key === "_") viewer.zoomBy?.(1 / 1.2);
+          else if (key === "0") {
+            viewer.setCameraMode?.("rotate");
+            viewer.viewBody();
+          } else if (key === "h") viewer.viewHead?.();
+          else if (key === "arrowleft") viewer.panView?.(-1, 0);
+          else if (key === "arrowright") viewer.panView?.(1, 0);
+          else if (key === "arrowup") viewer.panView?.(0, 1);
+          else if (key === "arrowdown") viewer.panView?.(0, -1);
+        }}
+      />
       <div className="loading" id="loading" hidden={ready || !!error}>
         <span className="loader" />
         <strong id="loadingText">Đang tải nhân vật…</strong>
@@ -155,44 +207,15 @@ export default function Avatar({
           </button>
         </div>
       )}
-      <div className="stage-tools">
-        <button
-          className="icon-btn"
-          disabled={!ready}
-          title="Đổi góc nhìn"
-          aria-label="Đổi góc nhìn"
-          onClick={() => instance.current?.toggleCamera()}
-        >
-          <Focus size={18} />
-        </button>
-        <button
-          className="icon-btn"
-          disabled={!ready}
-          title="Đặt lại góc nhìn"
-          aria-label="Đặt lại góc nhìn"
-          onClick={() => instance.current?.viewBody()}
-        >
-          <RotateCcw size={17} />
-        </button>
-        <button
-          className="icon-btn"
-          disabled={!ready}
-          aria-label="Bật tắt chuyển động"
-          title="Bật/tắt chuyển động"
-          aria-pressed={motion}
-          onClick={() => setMotion(!!instance.current?.toggleMotion())}
-        >
-          <Play size={17} />
-        </button>
-        <button
-          className="icon-btn"
-          title="Toàn màn hình"
-          aria-label="Toàn màn hình"
-          onClick={fullscreen}
-        >
-          <Maximize size={17} />
-        </button>
-      </div>
+      <CameraControls
+        viewer={instance.current}
+        ready={ready}
+        motion={motion}
+        helpId={helpId}
+        onMotion={() => setMotion(!!instance.current?.toggleMotion())}
+        onFullscreen={fullscreen}
+        onInfo={() => stage.current.querySelector("dialog").showModal()}
+      />
       <div className="avatar-caption">
         <i className="dot" />
         <span id="avatarState">Đang tải mô hình</span>

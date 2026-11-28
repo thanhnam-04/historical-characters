@@ -7,6 +7,8 @@ import {
   UserRound,
   LogOut,
   X,
+  BookOpen,
+  ChevronRight,
 } from "lucide-react";
 export default function Sidebar({
   side,
@@ -27,20 +29,31 @@ export default function Sidebar({
   loadMore,
   logout,
 }) {
+  const learning = page !== "admin";
+  const appName =
+    learning && me.config.appName === "Historical Characters"
+      ? "Lịch sử cùng bạn"
+      : me.config.appName;
   return (
     <aside
       id="app-sidebar"
       aria-label="Điều hướng và lịch sử"
       inert={page === "chat" && !side ? true : undefined}
-      className={"sidebar " + (side ? "open" : "")}
+      className={
+        "sidebar " +
+        (learning ? "learning-sidebar " : "") +
+        (side ? "open" : "")
+      }
     >
       <a className="brand" href="/app">
         <span className="brand-mark" aria-hidden="true">
-          Sử
+          {learning ? <BookOpen size={24} /> : "Sử"}
         </span>
-        <span>
-          {me.config.appName}
-          <small>Lịch sử Việt Nam</small>
+        <span className="sidebar-brand-copy">
+          <strong>{appName}</strong>
+          <small>
+            {learning ? "Khám phá chuyện ngày xưa" : "Lịch sử Việt Nam"}
+          </small>
         </span>
       </a>
       <button
@@ -71,7 +84,7 @@ export default function Sidebar({
       {page === "admin" ? (
         <>
           <span className="nav-label">KHÔNG GIAN QUẢN TRỊ</span>
-          <nav className="main-nav">
+          <nav className="main-nav" aria-label="Quản trị">
             {adminNav.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -96,9 +109,10 @@ export default function Sidebar({
           <button className="btn new-chat" onClick={() => newConversation()}>
             <Plus size={17} /> Chọn nhân vật khác
           </button>
-          <nav className="main-nav">
+          <nav className="main-nav" aria-label="Không gian của bạn">
             <button
               className={page === "chat" && !archived ? "active" : ""}
+              aria-current={page === "chat" && !archived ? "page" : undefined}
               onClick={() => openHistory(false)}
             >
               <MessageCircle size={17} />
@@ -106,6 +120,7 @@ export default function Sidebar({
             </button>
             <button
               className={page === "profile" ? "active" : ""}
+              aria-current={page === "profile" ? "page" : undefined}
               onClick={() => go("profile")}
             >
               <UserRound size={17} />
@@ -118,6 +133,7 @@ export default function Sidebar({
             )}
             <button
               className={archived && page === "chat" ? "active" : ""}
+              aria-current={archived && page === "chat" ? "page" : undefined}
               onClick={() => openHistory(true)}
             >
               <Archive size={17} />
@@ -135,7 +151,7 @@ export default function Sidebar({
               <p className="sidebar-empty">
                 {archived
                   ? "Chưa có hội thoại được lưu trữ."
-                  : "Các cuộc trao đổi của bạn sẽ được lưu ở đây."}
+                  : "Câu chuyện của bạn sẽ được lưu ở đây. Cùng bắt đầu khám phá nhé!"}
               </p>
             ) : (
               items.map((c) => (
@@ -144,6 +160,9 @@ export default function Sidebar({
                   title={c.title}
                   className={
                     active?.id === c.id && page === "chat" ? "active" : ""
+                  }
+                  aria-current={
+                    active?.id === c.id && page === "chat" ? "page" : undefined
                   }
                   onClick={() => openConversation(c)}
                 >
@@ -165,16 +184,27 @@ export default function Sidebar({
         </>
       )}
       <div className="sidebar-account">
-        <button className="account-person" onClick={() => go("profile")}>
+        <button
+          className="account-person"
+          onClick={() => go("profile")}
+          aria-label={"Mở tài khoản của " + me.user.name}
+        >
           <span className="initials">
             {me.user.name.slice(0, 1).toUpperCase()}
           </span>
           <span>
             <strong>{me.user.name}</strong>
             <small>
-              {me.user.role === "admin" ? "Quản trị viên" : "Thành viên"}
+              {me.user.role === "admin" ? "Quản trị viên" : "Tài khoản của bạn"}
             </small>
           </span>
+          {learning && (
+            <ChevronRight
+              size={15}
+              className="account-chevron"
+              aria-hidden="true"
+            />
+          )}
         </button>
         <button
           className="icon-btn"

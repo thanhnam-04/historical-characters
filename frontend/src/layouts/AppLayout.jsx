@@ -1,7 +1,7 @@
 import { adminNav } from "./navigationItems.js";
 import Sidebar from "./Sidebar.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Menu, X, ChevronRight, LoaderCircle } from "lucide-react";
+import { Menu, X, ChevronRight, LoaderCircle, BookOpen } from "lucide-react";
 import { api, write } from "../services/api.js";
 import Chat from "../features/chat/ChatPage.jsx";
 import Admin from "../features/admin/AdminPage.jsx";
@@ -380,7 +380,10 @@ export default function ConsoleApp({ initialPage }) {
                 <Menu size={20} />
               </button>
               {page === "chat" ? (
-                <strong>Nhân vật lịch sử</strong>
+                <strong className="student-brand">
+                  <BookOpen size={21} aria-hidden="true" />
+                  <span>Lịch sử cùng bạn</span>
+                </strong>
               ) : (
                 <>
                   <span>
@@ -402,6 +405,11 @@ export default function ConsoleApp({ initialPage }) {
               )}
             </div>
             <div className="topbar-right">
+              {page === "chat" && (
+                <span className="student-hello">
+                  Chào {me.user.name.trim().split(/\s+/).at(-1)}!
+                </span>
+              )}
               {page === "admin" && (
                 <span
                   className={
@@ -415,6 +423,7 @@ export default function ConsoleApp({ initialPage }) {
               <button
                 className="initials small"
                 title="Hồ sơ"
+                aria-label="Mở hồ sơ của bạn"
                 onClick={() => go("profile")}
               >
                 {me.user.name.slice(0, 1).toUpperCase()}

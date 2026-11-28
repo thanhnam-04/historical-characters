@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { VoicePlayer } from "../src/features/chat/voicePlayer.js";
+import {
+  speechText,
+  wordTimeline,
+} from "../src/features/chat/speechProgress.js";
 
 function avatarFixture({ connected = true, nodes = {} } = {}) {
   const handlers = {};
@@ -82,6 +86,8 @@ function speechEnvironment(t) {
     "SpeechSynthesisUtterance",
     "AudioContext",
     "fetch",
+    "setInterval",
+    "clearInterval",
   ])
     saved[key] = Object.getOwnPropertyDescriptor(globalThis, key);
   t.after(() => {
@@ -244,4 +250,158 @@ test("Stopping active audio clears the source and closes the context only once",
   assert.equal(stopped, 1);
   assert.equal(closed, 1);
   assert.equal(source.onended, null);
+});
+
+test("Speech offsets preserve Vietnamese, emoji and markdown while matching TTS text", () => {
+  const content =
+    "# Ta là **Trần Hưng Đạo**. [Đọc thêm](https://example.com) 🐉! ```ẩn``` Kết thúc.";
+  const spoken = speechText(content);
+  assert.equal(spoken.text, " Ta là Trần Hưng Đạo. Đọc thêm 🐉!   Kết thúc.");
+  assert.equal(spoken.offsets.length, spoken.text.length);
+  const position = wordTimeline(content);
+  assert.match(content.slice(0, position(0)), /Ta\s*$/);
+  assert.equal(position(1), content.length);
+  const long = speechText("🐉".repeat(5001));
+  assert.equal(Array.from(long.text).length, 5000);
+  assert.equal(long.offsets.at(-1), 10000);
+});
+
+test("Text progress waits for decoded audio and follows the audio clock, including suspension", async (t) => {
+  speechEnvironment(t);
+  let context,
+    resolveFetch,
+    tick,
+    started = false;
+  globalThis.setInterval = (callback) => {
+    tick = callback;
+    return 7;
+  };
+  globalThis.clearInterval = () => {};
+  globalThis.AudioContext = class {
+    state = "running";
+    currentTime = 20;
+    constructor() {
+      context = this;
+    }
+    async resume() {}
+    async close() {
+      this.state = "closed";
+    }
+    async decodeAudioData() {
+      return { duration: 10 };
+    }
+    createAnalyser() {
+      return { connect() {} };
+    }
+    createBufferSource() {
+      this.source = {
+        connect() {},
+        start() {
+          started = true;
+        },
+        stop() {},
+      };
+      return this.source;
+    }
+  };
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+  const events = [];
+  const player = new VoicePlayer(null, () => {});
+  const pending = player.play({
+    text: "Ta cùng các ngươi giữ gìn non sông nước Việt.",
+    messageId: "answer",
+    engine: "local",
+    csrf: "",
+    onPlayback: (event) => events.push(event),
+  });
+  await Promise.resolve();
+  assert.deepEqual(events, [{ phase: "preparing", characters: 0 }]);
+  assert.equal(started, false);
+  resolveFetch(new Response(new Uint8Array(32)));
+  await pending;
+  assert.equal(started, true);
+  assert.equal(events.at(-1).phase, "speaking");
+  assert.equal(events.at(-1).characters, 3);
+  context.currentTime = 25;
+  tick();
+  const halfway = events.at(-1).characters;
+  assert(halfway > 3 && halfway < 47);
+  tick(); // No audio-clock movement, even if the UI timer fires.
+  assert.equal(events.at(-1).characters, halfway);
+  context.source.onended();
+  assert.equal(events.at(-1).phase, "ended");
+  const count = events.length;
+  tick();
+  assert.equal(events.length, count);
+  assert.equal(player.progressTimer, null);
+  player.dispose();
+});
+
+test("Stopping preparation or failing TTS releases synchronized text and ignores late audio", async (t) => {
+  speechEnvironment(t);
+  let resolveFetch;
+  globalThis.AudioContext = class {
+    state = "running";
+    async resume() {}
+    async close() {
+      this.state = "closed";
+    }
+    async decodeAudioData() {
+      throw Error("Cancelled audio must not decode");
+    }
+  };
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+  const events = [];
+  const player = new VoicePlayer(null, () => {});
+  const options = {
+    text: "Ta giữ non sông.",
+    engine: "local",
+    onPlayback: (event) => events.push(event),
+  };
+  const pending = player.play(options);
+  await Promise.resolve();
+  player.stop();
+  assert.equal(events.at(-1).phase, "stopped");
+  const count = events.length;
+  resolveFetch(new Response(new Uint8Array(32)));
+  await pending;
+  assert.equal(events.length, count);
+  globalThis.fetch = async () =>
+    Response.json({ error: "TTS tạm bận" }, { status: 503 });
+  await assert.rejects(player.play(options), /TTS tạm bận/);
+  assert.equal(events.at(-1).phase, "stopped");
+  player.dispose();
+});
+
+test("Native voice reveals each sentence on its real start, and late callbacks after stop do nothing", async (t) => {
+  const { spoken } = speechEnvironment(t);
+  const content = "Ta là Trần Hưng Đạo. Cùng giữ nước!";
+  const events = [];
+  const player = new VoicePlayer(null, () => {});
+  await player.play({
+    text: content,
+    engine: "browser",
+    onPlayback: (event) => events.push(event),
+  });
+  assert.equal(spoken.length, 2);
+  assert.equal(events.at(-1).phase, "preparing");
+  spoken[0].onstart();
+  assert.equal(
+    content.slice(0, events.at(-1).characters).trim(),
+    "Ta là Trần Hưng Đạo.",
+  );
+  spoken[1].onstart();
+  assert.equal(events.at(-1).characters, content.length);
+  player.stop();
+  const count = events.length;
+  spoken[1].onend();
+  spoken[1].onstart();
+  assert.equal(events.length, count);
+  player.dispose();
 });

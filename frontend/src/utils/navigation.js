@@ -5,6 +5,7 @@ const tabs = [
   "config",
   "characters",
   "figures",
+  "voices",
   "audit",
   "documents",
   "reports",

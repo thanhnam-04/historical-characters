@@ -14,9 +14,11 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, SecretStr
 
 from ai_service.config import AISettings
+from ai_service.local_speech import LocalSpeech
 from ai_service.provider import OpenRouter
 from app.core.errors import AppError
 from app.core.observability import install_telemetry
+from app.core.speech import LOCAL_EPIC_MODEL
 from app.schemas import AIConfig
 
 
@@ -63,11 +65,13 @@ def create_app(settings=None, transport=None):
     @asynccontextmanager
     async def lifespan(app):
         yield
+        await app.state.local_speech.aclose()
         await client.aclose()
 
     app = FastAPI(title="Historical Characters AI Service", lifespan=lifespan)
     install_telemetry(app)
     app.state.active = 0
+    app.state.local_speech = LocalSpeech()
 
     def acquire():
         if app.state.active >= settings.max_concurrent_ai:
@@ -174,7 +178,12 @@ def create_app(settings=None, transport=None):
     async def speech(payload: SpeechRequest):
         model_allowed(payload.config, payload.config.ttsModel)
         async with slot():
-            audio, media_type = await provider(payload).speech(payload.config, payload.text)
+            if payload.config.ttsModel == LOCAL_EPIC_MODEL:
+                audio, media_type = await app.state.local_speech.speech(
+                    payload.config, payload.text
+                )
+            else:
+                audio, media_type = await provider(payload).speech(payload.config, payload.text)
         return Response(audio, media_type=media_type, headers={"Cache-Control": "no-store"})
 
     return app

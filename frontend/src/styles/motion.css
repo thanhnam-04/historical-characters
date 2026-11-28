@@ -1,0 +1,292 @@
+/* Short compositor animations keep interaction smooth alongside the 3D viewer.
+   No timers or animation frames are added to the chat/audio playback loop. */
+:root {
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+  --motion-quick: 160ms;
+  --motion-enter: 380ms;
+}
+@keyframes content-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes card-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dialog-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes backdrop-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes toast-arrive {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@keyframes question-arrive {
+  from {
+    opacity: 0.65;
+    transform: translateY(7px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes thinking-dot {
+  0%,
+  65%,
+  100% {
+    transform: none;
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.student-login .login-welcome,
+.student-login .login-card,
+.student-login .login-archive,
+.student-chat .welcome-message > .discovery-tag,
+.student-chat .welcome-message > h1,
+.student-chat .welcome-description,
+.student-chat .discovery-steps,
+.student-chat .question-starters,
+.app-content > .dashboard {
+  animation: content-arrive var(--motion-enter) var(--motion-ease) backwards;
+}
+.student-login .login-card {
+  animation-delay: 70ms;
+}
+.student-login .login-archive {
+  animation-delay: 120ms;
+}
+.student-chat .welcome-message > h1 {
+  animation-delay: 50ms;
+}
+.student-chat .welcome-description {
+  animation-delay: 90ms;
+}
+.student-chat .discovery-steps {
+  animation-delay: 130ms;
+}
+.student-chat .question-starters {
+  animation-delay: 100ms;
+}
+.student-chat .figure-picker > .figure-card {
+  animation: card-arrive 420ms var(--motion-ease) backwards;
+  animation-delay: 120ms;
+}
+.student-chat .figure-picker > .figure-card:nth-child(2) {
+  animation-delay: 180ms;
+}
+.student-chat .figure-picker > .figure-card:nth-child(n + 3) {
+  animation-delay: 240ms;
+}
+.student-chat .message.user[data-new] .bubble {
+  animation: question-arrive 220ms var(--motion-ease) backwards;
+}
+
+.student-chat .figure-card,
+.question-starters > button,
+.learning-sidebar .main-nav > button,
+.learning-sidebar .history-list > button,
+.learning-sidebar .new-chat,
+.student-chat .send,
+.student-chat .mic,
+.student-login .btn,
+.student-chat .stage-tools .icon-btn {
+  transition:
+    transform var(--motion-quick) var(--motion-ease),
+    background-color var(--motion-quick),
+    border-color var(--motion-quick),
+    box-shadow 200ms;
+}
+.student-chat .figure-card-link > svg,
+.question-starters > button > svg,
+.student-chat .send > svg,
+.learning-sidebar .account-chevron {
+  transition: transform 180ms var(--motion-ease);
+}
+.student-chat .composer {
+  transition:
+    border-color 180ms,
+    box-shadow 220ms;
+}
+.student-chat .composer:focus-within {
+  box-shadow:
+    0 0 0 3px #38634615,
+    0 4px 16px #263d3507;
+}
+.student-chat .composer[data-busy] {
+  border-color: #7c9b70;
+}
+.student-chat .thinking {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  animation: none;
+}
+.thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+}
+.thinking-dots > i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: thinking-dot 1100ms ease-in-out infinite;
+}
+.thinking-dots > i:nth-child(2) {
+  animation-delay: 130ms;
+}
+.thinking-dots > i:nth-child(3) {
+  animation-delay: 260ms;
+}
+.sidebar.open {
+  transition-timing-function: var(--motion-ease);
+}
+.sidebar-backdrop,
+dialog[open]::backdrop {
+  animation: backdrop-arrive 180ms ease-out backwards;
+}
+dialog[open],
+.modal-backdrop > .modal,
+.chat-options[open] .chat-options-panel {
+  animation: dialog-arrive 220ms var(--motion-ease) backwards;
+}
+.toast {
+  animation: toast-arrive 260ms var(--motion-ease) backwards;
+}
+.student-chat .stage-tools {
+  transition: opacity 180ms;
+}
+.student-login .archive-image {
+  overflow: hidden;
+}
+.student-login .archive-image > img {
+  transition: transform 500ms var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .question-starters > button:enabled:hover {
+    transform: translateX(3px);
+    box-shadow: 0 3px 12px #3863460a;
+  }
+  .student-chat .figure-card:hover .figure-card-link > svg,
+  .student-chat .figure-card:focus-visible .figure-card-link > svg {
+    transform: translateX(4px);
+  }
+  .question-starters > button:enabled:hover > svg {
+    transform: translate(2px, -2px);
+  }
+  .learning-sidebar .main-nav > button:hover,
+  .learning-sidebar .history-list > button:hover {
+    transform: translateX(3px);
+  }
+  .learning-sidebar .account-person:hover .account-chevron {
+    transform: translateX(3px);
+  }
+  .learning-sidebar .new-chat:enabled:hover,
+  .student-chat .send:enabled:hover,
+  .student-login .btn.primary:enabled:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 13px #38634620;
+  }
+  .student-chat .send:enabled:hover > svg {
+    transform: translateY(-2px);
+  }
+  .student-chat .stage-tools .icon-btn:enabled:hover {
+    transform: translateY(-2px);
+  }
+  .student-login .archive-image:hover > img {
+    transform: scale(1.025);
+  }
+}
+.student-chat .figure-card:active,
+.question-starters > button:enabled:active,
+.learning-sidebar .new-chat:enabled:active,
+.student-chat .send:enabled:active,
+.student-chat .mic:enabled:active,
+.student-login .btn:enabled:active {
+  transform: scale(0.975);
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Retain immediate color/focus feedback while respecting motion settings. */
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .student-chat .figure-card,
+  .question-starters > button,
+  .learning-sidebar .main-nav > button,
+  .learning-sidebar .history-list > button,
+  .learning-sidebar .new-chat,
+  .student-chat .send,
+  .student-chat .mic,
+  .student-login .btn,
+  .student-chat .stage-tools .icon-btn,
+  .student-chat .figure-card-link > svg,
+  .question-starters > button > svg,
+  .student-chat .send > svg,
+  .learning-sidebar .account-chevron,
+  .student-login .archive-image > img {
+    transform: none !important;
+  }
+  .student-chat .figure-card:hover,
+  .question-starters > button:enabled:hover,
+  .learning-sidebar .main-nav > button:hover,
+  .learning-sidebar .history-list > button:hover,
+  .learning-sidebar .new-chat:enabled:hover,
+  .student-chat .send:enabled:hover,
+  .student-chat .mic:enabled:active,
+  .student-login .btn:enabled:hover,
+  .student-chat .stage-tools .icon-btn:enabled:hover,
+  .student-login .archive-image:hover > img,
+  .student-chat .figure-card:hover .figure-card-link > svg,
+  .question-starters > button:enabled:hover > svg,
+  .student-chat .send:enabled:hover > svg,
+  .learning-sidebar .account-person:hover .account-chevron {
+    transform: none;
+  }
+}

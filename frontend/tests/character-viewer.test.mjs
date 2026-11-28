@@ -154,6 +154,61 @@ test("Procedural rigs start moving unless paused or reduced motion is preferred"
   }
 });
 
+test("Resizing a visible viewer repaints its cleared buffer immediately and keeps paused viewers idle", () => {
+  const source = readFileSync(
+    new URL("../public/dragon/avatar.js", import.meta.url),
+    "utf8",
+  )
+    .replace(/^import .*;\r?\n/gm, "")
+    .replace("export class DragonAvatar", "class DragonAvatar");
+  const document = { hidden: false };
+  const Viewer = vm.runInNewContext(source + "\nDragonAvatar;", { document });
+  const viewer = Object.create(Viewer.prototype);
+  let painted = "model",
+    renderCount = 0,
+    width = 800;
+  const scene = {},
+    camera = { updateProjectionMatrix() {} };
+  Object.assign(viewer, {
+    ready: true,
+    frames: 0,
+    scene,
+    camera,
+    host: {
+      isConnected: true,
+      getBoundingClientRect: () => ({ width, height: 600 }),
+    },
+    controls: { update() {} },
+    renderer: {
+      setSize() {
+        painted = null;
+      },
+      render(nextScene, nextCamera) {
+        assert.equal(nextScene, scene);
+        assert.equal(nextCamera, camera);
+        renderCount++;
+        painted = "model";
+      },
+    },
+  });
+  viewer.resize();
+  assert.equal(painted, "model");
+  assert.equal(camera.aspect, 800 / 600);
+  width = 1200;
+  viewer.resize();
+  assert.equal(painted, "model");
+  assert.equal(camera.aspect, 2);
+  assert.equal(viewer.frames, 2);
+  viewer.paused = true;
+  viewer.resize();
+  assert.equal(renderCount, 2);
+  assert.equal(viewer.dirty, true);
+  viewer.paused = false;
+  document.hidden = true;
+  viewer.resize();
+  assert.equal(renderCount, 2);
+});
+
 test("Pausing a retained viewer stops frames and speech without discarding its scene or camera", () => {
   const source = readFileSync(
     new URL("../public/dragon/avatar.js", import.meta.url),

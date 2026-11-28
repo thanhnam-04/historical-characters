@@ -29,6 +29,7 @@ const payloads = {
   users: { items: [], ownerId: "owner" },
   conversations: { items: [] },
   audit: { items: [] },
+  voices: { items: [] },
 };
 const key = (tab, query = "", offset = 0, revision = 0) =>
   adminResourceKey(tab, query, offset, revision);

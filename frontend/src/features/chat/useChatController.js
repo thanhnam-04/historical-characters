@@ -12,6 +12,7 @@ export function useChatController({
   onArchived,
   resetToken = 0,
   figureId = null,
+  speechEngine = null,
 }) {
   const [messages, setMessages] = useState([]);
   function readDraft(id) {
@@ -57,6 +58,7 @@ export function useChatController({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [speechDisplay, setSpeechDisplay] = useState(null);
   const [read, setRead] = useState(true);
   const [listening, setListening] = useState(false);
   const [title, setTitle] = useState("");
@@ -141,6 +143,7 @@ export function useChatController({
     abort.current?.abort();
     setBusy(false);
     voice.current?.stop();
+    setSpeechDisplay(null);
     recognition.current?.abort();
     setInputState(readDraft(id));
     pendingSend.current = readPending(id);
@@ -185,12 +188,18 @@ export function useChatController({
       return;
     }
     bottom.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [messages, busy]);
+  }, [messages, busy, speechDisplay?.characters]);
+
+  function stopSpeech() {
+    voice.current?.stop();
+    setSpeechDisplay(null);
+  }
   async function play(message) {
     if (!me.config.ttsEnabled) {
       notify("Admin đang tắt giọng đọc.");
       return;
     }
+    const run = epoch.current;
     try {
       await voice.current?.play({
         text:
@@ -198,11 +207,34 @@ export function useChatController({
           "Xin chào! Mình là Long Vân, người bạn rồng của bạn.",
         messageId: message?.id,
         sample: !message,
-        engine: me.config.ttsEngine,
+        engine:
+          me.config.ttsEngine === "off"
+            ? "off"
+            : speechEngine || me.config.ttsEngine,
         csrf: me.csrf,
+        onPlayback: message
+          ? ({ phase, characters = 0 }) => {
+              if (run !== epoch.current) return;
+              setSpeechDisplay((previous) => {
+                if (phase === "ended" || phase === "stopped")
+                  return previous?.messageId === message.id ? null : previous;
+                if (
+                  previous?.messageId === message.id &&
+                  previous.phase === phase &&
+                  previous.characters === characters
+                )
+                  return previous;
+                return { messageId: message.id, phase, characters };
+              });
+            }
+          : undefined,
       });
       onRefresh();
     } catch (e) {
+      if (run === epoch.current)
+        setSpeechDisplay((previous) =>
+          previous?.messageId === message?.id ? null : previous,
+        );
       notify(e.message);
     }
   }
@@ -224,7 +256,7 @@ export function useChatController({
       notify("Khôi phục cuộc trò chuyện trước khi gửi tiếp.");
       return;
     }
-    voice.current?.stop();
+    stopSpeech();
     recognition.current?.stop();
     setBusy(true);
     setInput("");
@@ -273,6 +305,17 @@ export function useChatController({
         content: "",
         created_at: Date.now(),
       };
+      const shouldRead = () =>
+        readRef.current &&
+        me.config.ttsEnabled &&
+        me.config.ttsEngine !== "off" &&
+        speechEngine !== "off";
+      if (shouldRead())
+        setSpeechDisplay({
+          messageId: answer.id,
+          phase: "generating",
+          characters: 0,
+        });
       setMessages((m) => [...m, userMessage, answer]);
       const res = await fetch(
         "/api/conversations/" + conversationId + "/messages",
@@ -329,6 +372,15 @@ export function useChatController({
           else if (event === "done") {
             completed = true;
             final = data.message;
+            setSpeechDisplay((previous) =>
+              previous?.messageId === answer.id && data.message && shouldRead()
+                ? {
+                    ...previous,
+                    messageId: data.message.id,
+                    phase: "preparing",
+                  }
+                : null,
+            );
             if (data.message)
               setMessages((m) =>
                 m.map((x) => (x.id === answer.id ? data.message : x)),
@@ -355,17 +407,13 @@ export function useChatController({
       setPending(null);
       if (run === epoch.current) {
         onRefresh();
-        if (
-          readRef.current &&
-          me.config.ttsEnabled &&
-          me.config.ttsEngine !== "off" &&
-          final
-        )
-          play(final);
+        if (shouldRead() && final) play(final);
+        else setSpeechDisplay(null);
       }
     } catch (e) {
       controller.abort();
       if (run !== epoch.current) return;
+      setSpeechDisplay(null);
       if (timedOut)
         e = new Error(
           "AI xử lý quá lâu. Bản nháp đã được giữ lại để bạn thử lại.",
@@ -475,7 +523,7 @@ export function useChatController({
       );
       return;
     }
-    voice.current?.stop();
+    stopSpeech();
     if (listening) recognition.current.stop();
     else
       try {
@@ -517,6 +565,8 @@ export function useChatController({
     busy,
     loading,
     playing,
+    speechDisplay,
+    stopSpeech,
     read,
     setRead,
     listening,

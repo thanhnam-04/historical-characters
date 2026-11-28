@@ -52,6 +52,20 @@ export function validAdminData(tab, data) {
       )
     );
   }
+  if (tab === "voices") {
+    return (
+      Array.isArray(data.items) &&
+      data.items.every(
+        (item) =>
+          item &&
+          ["id", "name", "engine", "model", "voice"].every(
+            (key) => typeof item[key] === "string",
+          ) &&
+          typeof item.enabled === "boolean" &&
+          Array.isArray(item.figures),
+      )
+    );
+  }
   if (tab === "overview") {
     return (
       !!data.stats &&

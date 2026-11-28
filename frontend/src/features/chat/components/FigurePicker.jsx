@@ -1,4 +1,5 @@
 import FigurePortrait from "../../../components/FigurePortrait.jsx";
+import { ArrowRight } from "lucide-react";
 import { warmAvatarModule } from "../../../services/avatarRuntime.js";
 
 export default function FigurePicker({
@@ -29,9 +30,10 @@ export default function FigurePicker({
     );
   return (
     <div className="figure-picker" aria-label="Chọn nhân vật lịch sử">
-      {items.map((figure) => (
+      {items.map((figure, index) => (
         <button
           key={figure.id}
+          className={"figure-card tone-" + (index % 3)}
           onClick={() => onSelect(figure.id)}
           onFocus={() => {
             if (figure.model) warmAvatarModule();
@@ -41,9 +43,15 @@ export default function FigurePicker({
           }}
         >
           <FigurePortrait figure={figure} />
-          <span>
+          <span className="figure-card-copy">
             <strong>{figure.name}</strong>
             <small>{figure.period}</small>
+          </span>
+          {figure.description && (
+            <p className="figure-card-description">{figure.description}</p>
+          )}
+          <span className="figure-card-link">
+            Cùng trò chuyện <ArrowRight size={17} aria-hidden="true" />
           </span>
         </button>
       ))}

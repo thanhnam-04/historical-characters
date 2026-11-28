@@ -8,11 +8,13 @@ import anyio
 from fastapi.responses import Response, StreamingResponse
 
 from app.core.errors import AppError
+from app.core.speech import LOCAL_EPIC_MODEL
 from app.database import now
 from app.historical_figures import persona_prompt
 from app.repositories.conversations import ConversationRepository
 from app.services.figures import FigureService
 from app.services.knowledge import KnowledgeService
+from app.services.voices import VoiceService
 
 
 def event(name, payload):
@@ -213,10 +215,8 @@ class ChatService:
 
     async def speak(self, user, payload):
         config = self.configuration.get()
-        if not config.ttsEnabled or config.ttsEngine != "openrouter":
-            raise AppError(400, "Giọng đọc OpenRouter đang tắt.")
-        self.provider.headers()
-        self.configuration.model_allowed(config.ttsModel)
+        if not config.ttsEnabled or config.ttsEngine == "off":
+            raise AppError(400, "Giọng đọc đang tắt.")
         text = "Xin chào! Mình là Long Vân, người bạn rồng của bạn. Hôm nay bạn muốn kể cho mình nghe điều gì?"
         if not payload.sample:
             row = self.db.one(
@@ -229,8 +229,41 @@ class ChatService:
             text = row["content"]
             if row["figure_id"]:
                 figure = self.figures.get(row["figure_id"])
-                if figure["tts_voice"]:
+                if figure["voice_profile_id"]:
+                    voice = self.figures.voices.get(figure["voice_profile_id"])
+                    if not voice["enabled"]:
+                        raise AppError(400, "Giọng đọc của nhân vật đang tắt trong kho giọng.")
+                    config = VoiceService.config(config, voice)
+                elif figure["tts_model"] or figure["tts_instructions"]:
+                    config = config.model_copy(
+                        update={
+                            "ttsEngine": "local"
+                            if figure["tts_model"] == LOCAL_EPIC_MODEL
+                            else "openrouter",
+                            "ttsModel": figure["tts_model"] or "fish-audio/s2.1-pro-free:free",
+                            "ttsVoice": figure["tts_voice"],
+                            "ttsInstructions": figure["tts_instructions"],
+                        }
+                    )
+                elif figure["tts_voice"]:
                     config = config.model_copy(update={"ttsVoice": figure["tts_voice"]})
+        return await self._speech_response(user, config, text)
+
+    async def preview_voice(self, user, voice_id, text):
+        config = self.configuration.get()
+        if not config.ttsEnabled or config.ttsEngine == "off":
+            raise AppError(400, "Giọng đọc đang tắt trong cấu hình chung.")
+        voice = self.figures.voices.get(voice_id)
+        response = await self._speech_response(user, VoiceService.config(config, voice), text)
+        self.db.audit(user["id"], "voice.preview", voice_id)
+        return response
+
+    async def _speech_response(self, user, config, text):
+        if config.ttsEngine not in ("openrouter", "local"):
+            raise AppError(400, "Nhân vật này đang dùng giọng đọc trình duyệt.")
+        if config.ttsModel != LOCAL_EPIC_MODEL:
+            self.provider.headers()
+        self.configuration.model_allowed(config.ttsModel)
         text = re.sub(r"```[\s\S]*?```", " ", text)
         text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
         text = re.sub(r"[#*`_>]", "", text)[:5000]

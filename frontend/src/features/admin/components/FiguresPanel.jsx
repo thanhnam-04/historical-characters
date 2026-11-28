@@ -10,6 +10,9 @@ const blank = {
   description: "",
   systemPrompt: "",
   ttsVoice: "",
+  ttsModel: "",
+  ttsInstructions: "",
+  voiceProfileId: null,
   portraitUrl: "",
   modelId: null,
   published: false,
@@ -19,7 +22,14 @@ const editable = (figure) =>
     Object.keys(blank).map((key) => [key, figure[key] ?? blank[key]]),
   );
 
-export default function FiguresPanel({ data, me, notify, onSaved, onModels }) {
+export default function FiguresPanel({
+  data,
+  me,
+  notify,
+  onSaved,
+  onModels,
+  onVoices,
+}) {
   const [draft, setDraft] = useState(blank);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -103,6 +113,9 @@ export default function FiguresPanel({ data, me, notify, onSaved, onModels }) {
               <strong>{figure.name}</strong>
               <small>{figure.period || "Chưa có mô tả thời kỳ"}</small>
               {figure.model && <small>3D: {figure.model.name}</small>}
+              {figure.voiceProfileName && (
+                <small>Giọng: {figure.voiceProfileName}</small>
+              )}
             </div>
             <span className={"badge " + (figure.published ? "green" : "")}>
               {figure.published ? "Đang hiển thị" : "Đang ẩn"}
@@ -209,6 +222,68 @@ export default function FiguresPanel({ data, me, notify, onSaved, onModels }) {
               onChange={(e) => field("systemPrompt", e.target.value)}
             />
           </label>
+          <label>
+            Giọng đọc từ kho
+            <select
+              value={
+                draft.voiceProfileId ||
+                (draft.ttsModel || draft.ttsVoice || draft.ttsInstructions
+                  ? "custom"
+                  : "")
+              }
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "custom")
+                  setDraft((current) => ({
+                    ...current,
+                    voiceProfileId: null,
+                    ttsModel:
+                      current.ttsModel || "fish-audio/s2.1-pro-free:free",
+                  }));
+                else
+                  setDraft((current) => ({
+                    ...current,
+                    voiceProfileId: value || null,
+                    ttsModel: "",
+                    ttsVoice: "",
+                    ttsInstructions: "",
+                  }));
+              }}
+            >
+              <option value="">Dùng giọng mặc định</option>
+              {(data.voices || []).map((voice) => (
+                <option
+                  key={voice.id}
+                  value={voice.id}
+                  disabled={!voice.enabled}
+                >
+                  {voice.name}
+                  {voice.enabled ? "" : " (đang tắt)"}
+                </option>
+              ))}
+              <option value="custom">Nhập cấu hình giọng riêng</option>
+            </select>
+          </label>
+          {draft.voiceProfileId && (
+            <p className="field-help">
+              {
+                data.voices?.find((voice) => voice.id === draft.voiceProfileId)
+                  ?.description
+              }{" "}
+              Thay đổi giọng trong kho sẽ áp dụng cho nhân vật này.
+            </p>
+          )}
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={() => {
+              dialog.current.close();
+              onVoices?.();
+            }}
+          >
+            Quản lý kho giọng đọc AI
+          </button>
           <details className="figure-optional">
             <summary>Ảnh đại diện và giọng đọc (tuỳ chọn)</summary>
             <label>
@@ -221,15 +296,51 @@ export default function FiguresPanel({ data, me, notify, onSaved, onModels }) {
                 onChange={(e) => field("portraitUrl", e.target.value)}
               />
             </label>
-            <label>
-              Giọng OpenRouter
-              <input
-                maxLength={160}
-                value={draft.ttsVoice}
-                onChange={(e) => field("ttsVoice", e.target.value)}
-                placeholder="Để trống để dùng giọng đọc chung"
-              />
-            </label>
+            {!draft.voiceProfileId && (
+              <>
+                <label>
+                  Mã giọng đọc
+                  <input
+                    maxLength={160}
+                    value={draft.ttsVoice}
+                    onChange={(e) => field("ttsVoice", e.target.value)}
+                    placeholder="Để trống để dùng giọng đọc chung"
+                  />
+                </label>
+                <label>
+                  Model giọng AI riêng
+                  <input
+                    maxLength={160}
+                    value={draft.ttsModel}
+                    onChange={(e) => field("ttsModel", e.target.value)}
+                    placeholder="Để trống để dùng cấu hình chung"
+                  />
+                </label>
+                <label>
+                  Cách diễn giọng
+                  <textarea
+                    rows={5}
+                    maxLength={2000}
+                    value={draft.ttsInstructions}
+                    onChange={(e) => field("ttsInstructions", e.target.value)}
+                    placeholder="Ví dụ: Giọng nam trưởng thành, hào hùng, uy nghi, nhấn lời dứt khoát."
+                  />
+                </label>
+                <p className="field-help">
+                  Giọng AI riêng dùng cho nhân vật này, kể cả khi giọng chung là
+                  giọng trình duyệt. Nếu chỉ nhập cách diễn, dùng Fish Audio
+                  miễn phí. Tắt giọng đọc trong cấu hình chung vẫn tắt mọi nhân
+                  vật.
+                </p>
+                {draft.ttsModel === "local/vieneu-v3-turbo:free" && (
+                  <p className="field-help">
+                    Giọng sử thi chạy trên máy này, tái tạo từ mẫu Grand Epic
+                    Narrator bạn đã chọn. Đây là bản tái tạo bằng VieNeu, không
+                    phải dịch vụ NaturalReader. Cách diễn lấy từ mẫu giọng.
+                  </p>
+                )}
+              </>
+            )}
           </details>
           <label className="check-row">
             <input

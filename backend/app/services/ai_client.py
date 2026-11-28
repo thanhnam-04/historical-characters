@@ -4,6 +4,7 @@ import httpx
 
 from app.core.errors import AppError
 from app.core.observability import current_request_id
+from app.core.speech import LOCAL_EPIC_MODEL
 
 
 class AIClient:
@@ -58,6 +59,7 @@ class AIClient:
         )
 
     async def speech(self, config, text):
-        self.headers()
+        if config.ttsModel != LOCAL_EPIC_MODEL:
+            self.headers()
         response = await self.request("/internal/speech", config=config, text=text)
         return response.content, response.headers.get("content-type", "audio/mpeg")

@@ -66,6 +66,9 @@
   background: #ffffffdf;
   border: 1px solid var(--line);
 }
+.stage-tools .stage-info {
+  display: none;
+}
 .avatar-caption {
   position: absolute;
   left: 50%;

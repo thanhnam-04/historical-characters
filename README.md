@@ -16,6 +16,9 @@ chỉ gọi web app. Web gửi cấu hình và key đã lưu trong quản trị 
 qua HTTP nội bộ; AI service không lưu chúng. Không tự gọi trực tiếp OpenRouter
 khi AI service ngừng hoạt động.
 
+Giọng sử thi cục bộ là tuỳ chọn: AI service gọi một worker VieNeu riêng, giữ
+mô hình trong RAM và không gửi lời đọc hoặc key đến nhà cung cấp bên ngoài.
+
 Dự án được chạy từ thư mục checkout hiện tại.
 Mã nguồn giao diện nằm trong `frontend/src`; backend Python nằm trong `backend/app`.
 
@@ -258,11 +261,70 @@ và hướng dẫn cách trả lời. Bật **Hiển thị cho người dùng** 
 xuất hiện trong màn hình chọn của user. Nhân vật mới mặc định ở chế độ ẩn.
 Ba nhân vật có sẵn cũng nằm trong database và có thể sửa hoặc ẩn tại đây.
 
-Ảnh đại diện (link HTTP/HTTPS), giọng OpenRouter và mô hình 3D đều là tùy chọn.
+Ảnh đại diện (link HTTP/HTTPS), giọng đọc riêng và mô hình 3D đều là tùy chọn.
 Không có ảnh thì dùng tên viết tắt; không có 3D vẫn chat và dùng giọng nói được.
-Giọng để trống dùng cấu hình chung; giọng riêng áp dụng khi dùng TTS OpenRouter.
+Giọng để trống dùng cấu hình chung; giọng riêng có thể dùng OpenRouter hoặc worker cục bộ.
+Trong phần tùy chọn, **Model giọng AI riêng** và **Cách diễn giọng** cho phép
+nhân vật dùng giọng diễn AI dù giọng chung đang là giọng trình duyệt. Trần Hưng
+Đạo trong dữ liệu khởi tạo được đặt sẵn Fish Audio miễn phí với
+[giọng Nam Trầm tiếng Việt](https://fish.audio/app/m/0d8d700984bd49d3b286694256cbddde/)
+và phong cách hào hùng, uy nghi.
+Viết cách diễn ngắn gọn; có thể sửa tại đây để nghe thử phong cách khác.
+Tắt giọng đọc trong cấu hình chung vẫn tắt giọng của mọi nhân vật.
 User lấy danh sách từ API chung, cập nhật khi quay lại tab và mỗi 30 giây khi
 trang đang hiển thị. Vai AI và giọng đọc được backend đọc từ database cho từng yêu cầu.
+
+### Giọng sử thi tái tạo từ mẫu Grand Epic Narrator
+
+Máy hiện tại có thể dùng worker [VieNeu-TTS v3 Turbo](https://github.com/pnnbao97/VieNeu-TTS)
+để tái tạo chất giọng từ mẫu Grand Epic Narrator tiếng Việt đã chọn. Đây là
+bản tái tạo, không phải kết nối dịch vụ NaturalReader, và không bảo đảm giống
+giọng gốc hoàn toàn. Worker đọc văn bản mới cho mỗi câu trả lời, không phát
+lại tệp mẫu. Chất giọng và cách diễn lấy từ đoạn tham chiếu; trường **Cách diễn
+giọng** không có tác dụng với model cục bộ này.
+
+Cài một lần bằng Python 3.13 và ffmpeg:
+
+```bash
+python3.13 scripts/setup_epic_voice.py
+# Nếu máy không có kết nối IPv6:
+python3.13 scripts/setup_epic_voice.py --ipv4
+```
+
+Trong Quản trị → Nhân vật lịch sử → Trần Hưng Đạo, chọn **Grand Epic — sử thi
+(tái tạo)** từ **Giọng đọc từ kho**. Có thể nhập thủ công nếu cần:
+
+- **Model giọng AI riêng:** `local/vieneu-v3-turbo:free`
+- **Mã giọng đọc:** `grand-epic-recreated`
+- **Cách diễn giọng:** để trống
+
+Giọng chạy trên CPU, không cần API key hoặc credit; vẫn tính lượt dùng trong
+hạn mức nội bộ của ứng dụng. AI service giữ một worker trong RAM, lần đầu
+nạp lâu hơn các lần sau; các lượt đọc cục bộ được xử lý lần lượt. Worker tắt
+cùng AI service, được khởi động lại nếu lỗi hoặc yêu cầu bị hủy. Không tự đổi
+sang provider trả phí khi worker lỗi. Chat vẫn dùng model chat đã cấu hình.
+
+Mẫu giọng được lưu ở `backend/data/voices/grand-epic/` và đi cùng bản backup
+mã hóa `--bundle`. Môi trường Python và cache mô hình nằm trong `.runtime/`,
+không vào Git hoặc bản backup. Máy mới cần chạy lại script cài giọng. Script
+kiểm tra checksum mẫu và tải mô hình khi chuẩn bị; lúc đọc giọng chạy offline.
+
+### Kho giọng đọc AI
+
+Quản trị → **Kho giọng đọc AI** (`/admin?section=voices`) lưu tên, mô tả, vùng
+miền, dịch vụ/model, mã giọng, cách diễn, nguồn và trạng thái trong SQLite.
+Kho có sẵn Grand Epic tái tạo và Nam trầm Fish Audio. Khi nâng cấp, giọng
+riêng đã lưu của nhân vật được đưa vào kho và giữ nguyên cấu hình.
+
+Quản trị viên có thể tìm kiếm, thêm/sửa, bật/tắt, nghe thử với tối đa 400 ký tự
+và xem các nhân vật đang dùng giọng. Nghe thử tính một lượt đọc, tuân thủ hạn
+mức, chế độ chỉ dùng model miễn phí và nút tắt giọng toàn hệ thống. Tài khoản
+thường không truy cập API quản lý hoặc nghe thử trong kho.
+
+Chọn giọng từ kho trong biểu mẫu nhân vật để dùng lại mà không nhập mã.
+Sửa một giọng áp dụng cho mọi nhân vật được gán. Tắt giọng dừng đọc cho các
+nhân vật đó; giọng đang được gán không thể xóa. Đổi nhân vật sang giọng khác
+hoặc giọng mặc định trước khi xóa. Các thao tác được ghi nhật ký quản trị.
 
 Ẩn nhân vật sẽ bỏ nhân vật khỏi danh sách chọn và tạm dừng gửi tin nhắn mới cho
 nhân vật đó; lịch sử cũ vẫn xem được. Bật lại để tiếp tục trò chuyện. Các thay đổi

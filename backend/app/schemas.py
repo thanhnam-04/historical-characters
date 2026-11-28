@@ -3,7 +3,9 @@
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+
+from app.core.speech import LOCAL_EPIC_MODEL, LOCAL_EPIC_VOICE
 
 
 class UserIdentity(BaseModel):
@@ -63,6 +65,9 @@ class FigureUpdate(BaseModel):
     description: str = Field(default="", max_length=500)
     systemPrompt: str = Field(default="", max_length=4000)
     ttsVoice: str = Field(default="", max_length=160)
+    ttsModel: str = Field(default="", max_length=160)
+    ttsInstructions: str = Field(default="", max_length=2000)
+    voiceProfileId: str | None = Field(default=None, min_length=1, max_length=100)
     portraitUrl: str = Field(default="", max_length=2000)
     modelId: str | None = Field(default=None, max_length=36)
     published: bool = False
@@ -85,6 +90,55 @@ class FigureUpdate(BaseModel):
 class ConversationUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=100)
     archived: bool | None = None
+
+
+class VoiceUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=600)
+    accent: Literal["unknown", "north", "central", "south", "standard"] = "unknown"
+    engine: Literal["openrouter", "local"] = "openrouter"
+    model: str = Field(min_length=1, max_length=160)
+    voice: str = Field(default="", max_length=160)
+    instructions: str = Field(default="", max_length=2000)
+    sourceUrl: str = Field(default="", max_length=2000)
+    enabled: bool = True
+
+    @field_validator("sourceUrl")
+    @classmethod
+    def source_url(cls, value):
+        if value:
+            parsed = urlsplit(value)
+            if (
+                parsed.scheme not in ("https", "http")
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("Nguồn giọng cần là đường dẫn HTTP hoặc HTTPS hợp lệ.")
+        return value
+
+    @model_validator(mode="after")
+    def compatible_engine(self):
+        if self.engine == "local":
+            if self.model != LOCAL_EPIC_MODEL or self.voice != LOCAL_EPIC_VOICE:
+                raise ValueError(
+                    "Giọng cục bộ dùng model local/vieneu-v3-turbo:free và mã grand-epic-recreated."
+                )
+            if self.instructions:
+                raise ValueError("Giọng cục bộ lấy cách diễn từ mẫu. Để trống cách diễn giọng.")
+        elif self.model.startswith("local/"):
+            raise ValueError("Chọn dịch vụ cục bộ cho model local/.")
+        return self
+
+
+class VoicePreview(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    text: str = Field(
+        default="Tướng sĩ hãy nghe! Hãy chung sức đồng lòng vì non sông Đại Việt!",
+        min_length=1,
+        max_length=400,
+    )
 
 
 class ChatMessage(BaseModel):
@@ -133,7 +187,8 @@ class AIConfig(BaseModel):
     chatModel: str = Field(default="openrouter/free", min_length=1, max_length=160)
     ttsModel: str = Field(default="fish-audio/s2.1-pro-free:free", max_length=160)
     ttsVoice: str = Field(default="", max_length=160)
-    ttsEngine: Literal["openrouter", "browser", "off"] = "openrouter"
+    ttsInstructions: str = Field(default="", max_length=2000)
+    ttsEngine: Literal["openrouter", "local", "browser", "off"] = "openrouter"
     systemPrompt: str = Field(
         default="Bạn là Long Vân, người bạn rồng thân thiện. Trả lời tiếng Việt rõ ràng, ấm áp, thường từ 2 đến 5 câu. Không giả vờ là người thật hoặc đã làm thao tác ngoài cuộc trò chuyện. Hạn chế Markdown vì câu trả lời có thể được đọc thành tiếng.",
         min_length=1,

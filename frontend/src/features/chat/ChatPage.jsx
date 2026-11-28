@@ -1,5 +1,6 @@
 import { useChatController } from "./useChatController.js";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useId } from "react";
+import { useChatLayout } from "./useChatLayout.js";
 import { write } from "../../services/api.js";
 import ChatMessages from "./components/ChatMessages.jsx";
 import FigurePicker from "./components/FigurePicker.jsx";
@@ -15,6 +16,9 @@ import {
   Download,
   Pencil,
   MoreHorizontal,
+  UsersRound,
+  PanelRightClose,
+  PanelRightOpen,
   X,
 } from "lucide-react";
 import ChatAvatar from "../../components/ChatAvatar.jsx";
@@ -39,6 +43,7 @@ export default function Chat({
   const inputRef = useRef(null);
   const figureDialog = useRef(null);
   const optionsRef = useRef(null);
+  const panelId = useId();
   const catalog = useFigureCatalog();
   const figureId = conversation ? conversation.figure_id : selectedFigureId;
   const publishedFigure = catalog.items.find((item) => item.id === figureId);
@@ -49,9 +54,12 @@ export default function Chat({
       (catalog.ready && !catalog.error && !publishedFigure));
   const choosingFigure = !conversation && !figure;
   const hasChatOptions =
-    !!conversation || (me.config.ttsEnabled && me.config.ttsEngine !== "off");
+    !!conversation ||
+    !!figure?.model ||
+    (me.config.ttsEnabled && me.config.ttsEngine !== "off");
   const canShowModel =
     !figureHidden && (!!figure?.model || (!!conversation && !figureId));
+  const layout = useChatLayout(me.user.id, canShowModel);
   const modelId = figure?.model?.id;
   const modelUrl = figure?.model?.url;
   const figureName = figure?.name;
@@ -138,6 +146,8 @@ export default function Chat({
     busy,
     loading,
     playing,
+    speechDisplay,
+    stopSpeech,
     read,
     setRead,
     listening,
@@ -150,7 +160,6 @@ export default function Chat({
     hasOlder,
     bottom,
     readRef,
-    voice,
     play,
     send,
     editTitle,
@@ -168,11 +177,18 @@ export default function Chat({
     onArchived,
     resetToken,
     figureId,
+    speechEngine: figure?.ttsEngine,
   });
   return (
     <main
+      ref={layout.workspace}
+      style={canShowModel ? layout.style : undefined}
+      data-resizing={(canShowModel && layout.resizing) || undefined}
       className={
-        "chat-workspace simple-chat " + (canShowModel ? "character-open" : "")
+        "chat-workspace simple-chat student-chat " +
+        (canShowModel ? "character-open resizable-chat " : "") +
+        (canShowModel && layout.collapsed ? "chat-collapsed " : "") +
+        (choosingFigure ? "choosing-figure" : "")
       }
     >
       {canShowModel && (
@@ -182,13 +198,46 @@ export default function Chat({
           stageId="chat-character"
         />
       )}
-      <section className="conversation-panel">
+      {canShowModel && (
+        <div
+          className="chat-resize-handle"
+          {...layout.separator}
+          aria-controls={panelId}
+          hidden={layout.collapsed}
+        >
+          <span aria-hidden="true" />
+        </div>
+      )}
+      {canShowModel && layout.collapsed && (
+        <button
+          type="button"
+          className="chat-restore btn"
+          ref={layout.restoreButton}
+          onClick={layout.toggleChat}
+          aria-expanded="false"
+          aria-controls={panelId}
+        >
+          <PanelRightOpen size={18} aria-hidden="true" /> Mở khung chat
+        </button>
+      )}
+      <section
+        className="conversation-panel"
+        id={panelId}
+        ref={layout.panel}
+        hidden={canShowModel && layout.collapsed}
+        aria-label="Khung trò chuyện"
+      >
         <header className="conversation-heading">
           <div>
             <h2 title={title}>
-              {figure?.name || (conversation ? "Long Vân" : "Gặp gỡ người xưa")}
+              {figure?.name ||
+                (conversation ? "Long Vân" : "Góc khám phá của bạn")}
             </h2>
-            {figure && <p>Nhân vật mô phỏng bằng AI</p>}
+            <p>
+              {figure
+                ? "Cùng hỏi, cùng hiểu thêm lịch sử"
+                : "Lịch sử gần hơn qua những cuộc trò chuyện"}
+            </p>
           </div>
           {!choosingFigure && (
             <button
@@ -196,7 +245,21 @@ export default function Chat({
               disabled={busy || switching || loading}
               onClick={() => figureDialog.current.showModal()}
             >
-              Đổi nhân vật
+              <UsersRound size={16} aria-hidden="true" /> Đổi nhân vật
+            </button>
+          )}
+          {canShowModel && (
+            <button
+              type="button"
+              className="icon-btn chat-collapse"
+              ref={layout.collapseButton}
+              onClick={layout.toggleChat}
+              aria-label="Thu gọn khung chat"
+              title="Thu gọn khung chat"
+              aria-expanded="true"
+              aria-controls={panelId}
+            >
+              <PanelRightClose size={18} aria-hidden="true" />
             </button>
           )}
           {!choosingFigure && hasChatOptions && (
@@ -214,6 +277,11 @@ export default function Chat({
                     event.currentTarget.closest("details").open = false;
                 }}
               >
+                {canShowModel && (
+                  <button type="button" onClick={layout.resetSize}>
+                    <RotateCcw size={15} /> Đặt lại kích thước khung chat
+                  </button>
+                )}
                 {conversation && (
                   <>
                     <button
@@ -264,7 +332,7 @@ export default function Chat({
                     onClick={() => {
                       readRef.current = !readRef.current;
                       setRead(readRef.current);
-                      if (!readRef.current) voice.current?.stop();
+                      if (!readRef.current) stopSpeech();
                     }}
                     aria-pressed={read}
                   >
@@ -276,10 +344,7 @@ export default function Chat({
             </details>
           )}
           {playing && (
-            <button
-              className="text-button"
-              onClick={() => voice.current?.stop()}
-            >
+            <button className="text-button" onClick={stopSpeech}>
               <Square size={10} /> Dừng đọc
             </button>
           )}
@@ -291,6 +356,7 @@ export default function Chat({
           loadOlder={loadOlder}
           loading={loading}
           messages={messages}
+          speechDisplay={speechDisplay}
           me={me}
           play={play}
           bottom={bottom}
@@ -300,6 +366,10 @@ export default function Chat({
           choosingFigure={choosingFigure && !archived}
           chooseFigure={onSelectFigure}
           catalog={catalog}
+          chooseQuestion={(question) => {
+            setInput(question);
+            inputRef.current?.focus();
+          }}
         />
         {conversation?.deleted_at ? (
           <div className="archive-notice">
@@ -323,18 +393,23 @@ export default function Chat({
         ) : !choosingFigure ? (
           <form
             className="composer"
+            data-busy={busy || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               if (busy) abort.current?.abort();
               else send();
             }}
           >
+            <label className="composer-label" htmlFor="student-question">
+              Câu hỏi của bạn
+            </label>
             <textarea
+              id="student-question"
               ref={inputRef}
               aria-label={"Tin nhắn cho " + (figure?.name || "Long Vân")}
               maxLength={4000}
               rows={2}
-              placeholder="Gõ tin nhắn hoặc dùng micro…"
+              placeholder="Bạn tò mò điều gì? Viết câu hỏi ở đây…"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -363,13 +438,14 @@ export default function Chat({
                 title={listening ? "Dừng micro" : "Nhập bằng giọng nói"}
               >
                 <Mic size={16} />
+                <span>{listening ? "Dừng" : "Nói"}</span>
               </button>
               <span>
                 {busy
                   ? "Đang trả lời…"
                   : listening
                     ? "Xem lại lời nói rồi bấm gửi"
-                    : ""}
+                    : "Enter để gửi"}
               </span>
               <button
                 className="send"
@@ -382,12 +458,15 @@ export default function Chat({
                 aria-label={busy ? "Dừng trả lời" : "Gửi tin nhắn"}
               >
                 {busy ? <Square size={15} /> : <ArrowUp size={19} />}
+                <span>{busy ? "Dừng" : "Gửi"}</span>
               </button>
             </div>
           </form>
         ) : null}
         <footer className="chat-foot">
-          <span>Nội dung do AI mô phỏng, có thể chưa chính xác.</span>
+          <span>
+            Nhân vật do AI tái hiện. Cùng đối chiếu với sách và thầy cô nhé.
+          </span>
         </footer>
       </section>
       <dialog
@@ -414,7 +493,7 @@ export default function Chat({
           error={catalog.error}
           onRetry={catalog.reload}
           onSelect={(id) => {
-            voice.current?.stop();
+            stopSpeech();
             if (listening) mic();
             figureDialog.current.close();
             onSelectFigure(id);

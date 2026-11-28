@@ -2,6 +2,7 @@ import DocumentsPanel from "./components/DocumentsPanel.jsx";
 import ReportsPanel from "./components/ReportsPanel.jsx";
 import CharactersPanel from "./components/CharactersPanel.jsx";
 import FiguresPanel from "./components/FiguresPanel.jsx";
+import VoicesPanel from "./components/VoicesPanel.jsx";
 import AdminDialogs from "./components/AdminDialogs.jsx";
 import OverviewPanel from "./components/OverviewPanel.jsx";
 import UsersPanel from "./components/UsersPanel.jsx";
@@ -193,6 +194,11 @@ export default function Admin({ tab, me, notify, onNavigate, refreshMe }) {
         "Nhân vật lịch sử",
         "Nhân vật được bật hiển thị tại đây sẽ xuất hiện trong danh sách của người dùng.",
       ],
+      voices: [
+        "THƯ VIỆN GIỌNG NÓI",
+        "Kho giọng đọc AI",
+        "Lưu giọng, nghe thử và quản lý các giọng dùng cho nhân vật lịch sử.",
+      ],
       documents: [
         "NỘI DUNG",
         "Tài liệu lịch sử",
@@ -263,6 +269,15 @@ export default function Admin({ tab, me, notify, onNavigate, refreshMe }) {
           notify={notify}
           onSaved={reload}
           onModels={() => onNavigate("characters")}
+          onVoices={() => onNavigate("voices")}
+        />
+      ) : tab === "voices" ? (
+        <VoicesPanel
+          data={data}
+          me={me}
+          notify={notify}
+          onSaved={reload}
+          onFigures={() => onNavigate("figures")}
         />
       ) : tab === "characters" ? (
         <CharactersPanel data={data} me={me} notify={notify} onSaved={reload} />

@@ -10,8 +10,11 @@
   font-synthesis: none;
   --ink: #252724;
   --muted: #62665f;
-  --green: #84362f;
-  --primary: #84362f;
+  --green: #386346;
+  --primary: var(--green);
+  --primary-hover: #2d5238;
+  --primary-soft: #edf4e8;
+  --green-light: var(--primary-soft);
   --line: #dedfd9;
   --paper: #fff;
   --wash: #f0f1ed;
@@ -149,7 +152,7 @@ form > .btn {
 .btn.primary:hover,
 .new-chat:hover,
 .send:hover {
-  background: #682b25;
+  background: var(--primary-hover);
 }
 .btn.full {
   width: 100%;
@@ -1147,7 +1150,7 @@ summary {
   color: var(--primary);
 }
 .mic.listening {
-  color: var(--danger);
+  color: var(--primary);
 }
 .mic.listening svg {
   animation: pulse 1s infinite;

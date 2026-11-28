@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, LoaderCircle } from "lucide-react";
+import {
+  ArrowRight,
+  LoaderCircle,
+  BookOpen,
+  MessageCircle,
+  Headphones,
+} from "lucide-react";
 import { api, write } from "../../services/api.js";
 export default function Login() {
   const [status, setStatus] = useState(null);
@@ -77,16 +83,38 @@ export default function Login() {
     history.replaceState(null, "", "/login");
   }
   return (
-    <main className="login-shell">
+    <main className="login-shell student-login">
       <section className="login-story">
         <a className="brand" href="/">
           <span className="brand-mark" aria-hidden="true">
             Sử
           </span>
           <span>
-            Historical Characters<small>Lịch sử Việt Nam</small>
+            Lịch sử cùng bạn<small>Một câu hỏi, nhiều điều mới</small>
           </span>
         </a>
+        <div className="login-welcome">
+          <span className="discovery-tag">
+            <BookOpen size={17} aria-hidden="true" /> Cùng học, cùng khám phá
+          </span>
+          <h1>
+            Chuyện ngày xưa.
+            <br />
+            <span>Gần hơn bạn nghĩ.</span>
+          </h1>
+          <p>
+            Gặp gỡ nhân vật lịch sử, nghe chuyện kể và tìm lời giải cho những
+            điều bạn tò mò.
+          </p>
+          <div className="login-learning">
+            <span>
+              <MessageCircle size={17} aria-hidden="true" /> Hỏi điều bạn thích
+            </span>
+            <span>
+              <Headphones size={17} aria-hidden="true" /> Nghe để hiểu hơn
+            </span>
+          </div>
+        </div>
       </section>
       <section className="login-form-section">
         <div className="login-card">
@@ -98,7 +126,7 @@ export default function Login() {
                 ? "Tạo tài khoản"
                 : tab === "reset"
                   ? "Đặt mật khẩu mới"
-                  : "Đăng nhập"}
+                  : "Chào bạn, cùng học nhé!"}
           </h2>
           <p>
             {tab === "setup"
@@ -107,7 +135,7 @@ export default function Login() {
                 ? "Link do admin cấp có hiệu lực trong một giờ và chỉ dùng một lần."
                 : tab === "register"
                   ? "Tạo tài khoản để đặt câu hỏi và lưu hội thoại."
-                  : "Đặt câu hỏi về lịch sử Việt Nam và lưu lại cuộc trao đổi của bạn."}
+                  : "Đăng nhập để bắt đầu hành trình khám phá lịch sử của riêng bạn."}
           </p>
           {loading ? (
             <div className="empty">

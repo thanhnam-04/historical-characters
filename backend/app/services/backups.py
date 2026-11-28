@@ -49,6 +49,15 @@ def create_bundle(settings, destination, key):
             optimized = settings.database_path.parent / "models" / (model_id + ".optimized.glb")
             if optimized.is_file():
                 shutil.copyfile(optimized, target.with_name(optimized.name))
+        voices = settings.database_path.parent / "voices"
+        if voices.exists():
+            for file in voices.rglob("*"):
+                if file.is_symlink():
+                    raise ValueError("Voice storage must not contain symbolic links.")
+                if file.is_file():
+                    target = data / "voices" / file.relative_to(voices)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(file, target)
         # Serialize only the configuration required to recover this application.
         values = {
             "APP_SECRET": settings.app_secret,

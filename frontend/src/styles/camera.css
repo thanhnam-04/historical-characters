@@ -1,0 +1,152 @@
+.character-stage {
+  container-type: inline-size;
+}
+.camera-viewport:focus-visible {
+  outline: 2px solid #38634680;
+  outline-offset: -3px;
+  border-radius: 20px;
+}
+.character-stage .stage-tools.camera-toolbar,
+.student-chat.character-open .character-stage .stage-tools.camera-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  left: 50%;
+  right: auto;
+  bottom: 12px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 5px;
+  border: 1px solid #d5e1cf;
+  border-radius: 17px;
+  background: #fffffff0;
+  box-shadow: 0 4px 18px #263d3512;
+  opacity: 1;
+  pointer-events: auto;
+}
+.camera-toolbar .icon-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 40px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--primary);
+}
+.camera-toolbar .icon-btn:hover,
+.camera-toolbar .icon-btn[aria-pressed="true"] {
+  background: var(--primary-soft);
+}
+.camera-toolbar .camera-zoom-slider {
+  width: 96px;
+  min-width: 0;
+  height: 32px;
+  margin: 0 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--primary);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.camera-zoom-value {
+  min-width: 37px;
+  color: #4e6851;
+  font-size: 11px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.camera-tool-divider {
+  width: 1px;
+  height: 20px;
+  flex-shrink: 0;
+  background: #dce5d6;
+  margin-inline: 2px;
+}
+.camera-menu {
+  position: absolute;
+  right: 12px;
+  bottom: 76px;
+  z-index: 8;
+  width: min(290px, calc(100% - 24px));
+  max-height: calc(100% - 92px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 14px;
+  border: 1px solid #d3dfcc;
+  border-radius: 18px;
+  background: #fffffff9;
+  box-shadow: 0 8px 28px #263d351a;
+  animation: dialog-arrive 180ms var(--motion-ease) backwards;
+}
+.camera-menu-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 650;
+  color: #62745d;
+  margin-bottom: 10px;
+}
+.camera-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.camera-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px;
+  width: 100%;
+  border-radius: 11px;
+  color: var(--primary);
+  font-size: 12px;
+  text-align: left;
+}
+.camera-menu button:hover {
+  background: var(--primary-soft);
+}
+.camera-menu button > svg {
+  flex-shrink: 0;
+}
+.camera-preset-grid > button {
+  background: #f2f6ee;
+}
+.camera-menu > p {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.8;
+}
+@container (max-width: 520px) {
+  .camera-zoom-value {
+    display: none;
+  }
+  .camera-toolbar .camera-zoom-slider {
+    width: 62px;
+  }
+  .camera-toolbar .icon-btn {
+    width: 36px;
+  }
+  .character-stage .stage-tools.camera-toolbar {
+    gap: 2px;
+  }
+}
+@container (max-width: 360px) {
+  .camera-toolbar .camera-frame-toggle {
+    display: none;
+  }
+  .camera-toolbar .camera-zoom-slider {
+    width: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .camera-menu {
+    animation: none;
+  }
+}

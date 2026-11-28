@@ -109,6 +109,7 @@ const payloads = {
   },
   conversations: { items: [], hasMore: false },
   audit: { items: [], hasMore: false },
+  voices: { items: [], freeOnly: true, ttsEnabled: true },
   models: { items: [] },
 };
 function apiStub(overrides = {}) {
@@ -161,7 +162,9 @@ async function fill(selector, value) {
   const prototype =
     element.tagName === "TEXTAREA"
       ? HTMLTextAreaElement.prototype
-      : HTMLInputElement.prototype;
+      : element.tagName === "SELECT"
+        ? HTMLSelectElement.prototype
+        : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, value);
   await act(async () => {
     element.dispatchEvent(new Event("input", { bubbles: true }));
@@ -182,6 +185,7 @@ test("All admin views switch safely and the config form receives its own model",
   await until(() => document.querySelector(".stats-grid"));
   for (const tab of [
     "config",
+    "voices",
     "users",
     "conversations",
     "audit",
@@ -196,6 +200,206 @@ test("All admin views switch safely and the config form receives its own model",
         DEFAULT_CONFIG.chatModel,
       );
   }
+});
+
+test("Admin voice library saves, edits and deletes unused voices while protecting assigned ones", async (t) => {
+  const shared = {
+    id: "shared",
+    name: "Grand Epic",
+    description: "Giọng sử thi",
+    accent: "unknown",
+    engine: "local",
+    model: "local/vieneu-v3-turbo:free",
+    voice: "grand-epic-recreated",
+    instructions: "",
+    sourceUrl: "",
+    enabled: true,
+    free: true,
+    figures: [{ id: "tran-hung-dao", name: "Trần Hưng Đạo" }],
+  };
+  let voices = [shared];
+  const mutations = [];
+  const fetcher = async (url, options = {}) => {
+    const key = String(url).replace("/api/", "").split("?")[0];
+    if (key === "admin/voices" && !options.method)
+      return Response.json({ items: voices, freeOnly: true, ttsEnabled: true });
+    if (key.startsWith("admin/voices")) {
+      const value = JSON.parse(options.body);
+      mutations.push({ method: options.method, value });
+      if (options.method === "POST")
+        voices = [
+          ...voices,
+          { ...value, id: "new-voice", free: true, figures: [] },
+        ];
+      if (options.method === "PUT")
+        voices = voices.map((voice) =>
+          voice.id === "new-voice" ? { ...voice, ...value } : voice,
+        );
+      if (options.method === "DELETE")
+        voices = voices.filter((voice) => voice.id !== "new-voice");
+      return Response.json({ ok: true });
+    }
+    return apiStub()(url, options);
+  };
+  await mount(
+    t,
+    "Admin",
+    { tab: "voices", me, notify() {}, refreshMe: async () => me },
+    fetcher,
+  );
+  await until(() => document.querySelector(".voice-library-card"));
+  assert(document.querySelector('[aria-label="Xóa Grand Epic"]').disabled);
+  await click(button("Thêm giọng đọc"));
+  await fill(
+    'dialog.voice-editor input[placeholder="Ví dụ: Giọng nam Bắc — uy nghi"]',
+    "Giọng nam đã lưu",
+  );
+  await fill(
+    'dialog.voice-editor input[placeholder="Mã giọng từ nhà cung cấp"]',
+    "vietnamese-male",
+  );
+  await submit(document.querySelector("dialog.voice-editor form"));
+  await until(
+    () => document.querySelectorAll(".voice-library-card").length === 2,
+  );
+  assert.equal(mutations[0].value.voice, "vietnamese-male");
+  await click(document.querySelector('[aria-label="Sửa Giọng nam đã lưu"]'));
+  await fill(
+    'dialog.voice-editor input[placeholder="Ví dụ: Giọng nam Bắc — uy nghi"]',
+    "Giọng nam đổi tên",
+  );
+  await submit(document.querySelector("dialog.voice-editor form"));
+  await until(() =>
+    document.querySelector('[aria-label="Xóa Giọng nam đổi tên"]'),
+  );
+  await click(document.querySelector('[aria-label="Xóa Giọng nam đổi tên"]'));
+  assert.equal(mutations.filter((item) => item.method === "DELETE").length, 0);
+  await click(button("Xóa giọng"));
+  await until(
+    () => document.querySelectorAll(".voice-library-card").length === 1,
+  );
+  assert.equal(mutations.filter((item) => item.method === "DELETE").length, 1);
+});
+
+test("Character editor assigns a saved voice and preserves the character identity", async (t) => {
+  const voice = {
+    id: "saved-voice",
+    name: "Giọng đã lưu",
+    description: "Giọng nam Bắc",
+    enabled: true,
+  };
+  const figure = {
+    id: "tran-hung-dao",
+    name: "Trần Hưng Đạo",
+    period: "Nhà Trần",
+    description: "Nhân vật lịch sử",
+    systemPrompt: "Trả lời tiếng Việt.",
+    published: true,
+    model: null,
+    modelId: null,
+    voiceProfileId: null,
+    ttsVoice: "",
+    ttsModel: "",
+    ttsInstructions: "",
+  };
+  let saved;
+  await mount(
+    t,
+    "Admin",
+    {
+      tab: "figures",
+      me,
+      notify() {},
+      onNavigate() {},
+      refreshMe: async () => me,
+    },
+    apiStub({
+      "admin/figures": () =>
+        Response.json({ items: [figure], models: [], voices: [voice] }),
+      "admin/characters": () => Response.json({ items: [] }),
+      "admin/figures/tran-hung-dao": (options) => {
+        saved = JSON.parse(options.body);
+        return Response.json({ ok: true });
+      },
+    }),
+  );
+  await until(() => document.querySelector('[aria-label="Sửa Trần Hưng Đạo"]'));
+  await click(document.querySelector('[aria-label="Sửa Trần Hưng Đạo"]'));
+  const select = Array.from(document.querySelectorAll("dialog select")).find(
+    (element) =>
+      Array.from(element.options).some(
+        (option) => option.value === "saved-voice",
+      ),
+  );
+  Object.getOwnPropertyDescriptor(
+    HTMLSelectElement.prototype,
+    "value",
+  ).set.call(select, "saved-voice");
+  await act(async () =>
+    select.dispatchEvent(new Event("change", { bubbles: true })),
+  );
+  await submit(document.querySelector(".figure-editor form"));
+  await until(() => saved);
+  assert.equal(saved.voiceProfileId, "saved-voice");
+  assert.equal(saved.name, "Trần Hưng Đạo");
+  assert.equal(saved.modelId, null);
+});
+
+test("Admin voice preview uses the saved profile and can stop an in-flight generation", async (t) => {
+  const original = globalThis.AudioContext;
+  globalThis.AudioContext = class {
+    state = "running";
+    async resume() {}
+    async close() {
+      this.state = "closed";
+    }
+  };
+  t.after(() => {
+    if (original) globalThis.AudioContext = original;
+    else delete globalThis.AudioContext;
+  });
+  let request,
+    aborted = false;
+  const voice = {
+    id: "grand-epic-local",
+    name: "Grand Epic",
+    description: "Sử thi",
+    accent: "unknown",
+    engine: "local",
+    model: "local/vieneu-v3-turbo:free",
+    voice: "grand-epic-recreated",
+    enabled: true,
+    free: true,
+    figures: [],
+  };
+  const fetcher = apiStub({
+    "admin/voices": () =>
+      Response.json({ items: [voice], freeOnly: true, ttsEnabled: true }),
+    "admin/voices/grand-epic-local/preview": (options) => {
+      request = JSON.parse(options.body);
+      return new Promise((resolve, reject) =>
+        options.signal.addEventListener("abort", () => {
+          aborted = true;
+          const error = new Error("Stopped");
+          error.name = "AbortError";
+          reject(error);
+        }),
+      );
+    },
+  });
+  await mount(
+    t,
+    "Admin",
+    { tab: "voices", me, notify() {}, refreshMe: async () => me },
+    fetcher,
+  );
+  await until(() => button("Nghe thử"));
+  await click(button("Nghe thử"));
+  await until(() => button("Dừng nghe"));
+  assert(request.text.includes("Đại Việt"));
+  await click(button("Dừng nghe"));
+  assert(aborted);
+  assert(button("Nghe thử"));
 });
 
 test("Admin loading errors can retry and account dialogs close with Escape", async (t) => {
@@ -259,6 +463,55 @@ test("Login retry and password confirmation do not submit mismatched passwords",
   assert.equal(submissions, 0);
 });
 
+test("A question starter fills an editable draft without sending a request", async (t) => {
+  const figure = {
+    id: "student-figure",
+    name: "Trần Hưng Đạo",
+    period: "Nhà Trần",
+    published: true,
+    model: null,
+  };
+  let sent = 0;
+  await mount(
+    t,
+    "Chat",
+    {
+      me,
+      conversation: null,
+      selectedFigureId: figure.id,
+      archived: false,
+      notify() {},
+      onCreate() {},
+      onRefresh() {},
+      onArchived() {},
+    },
+    apiStub({
+      figures: () => Response.json({ items: [figure] }),
+      conversations: () => {
+        sent++;
+        throw Error("A starter must not send automatically");
+      },
+    }),
+  );
+  await until(() => !!document.querySelector(".question-starters button"));
+  await click(
+    [...document.querySelectorAll(".question-starters button")].find(
+      (element) =>
+        element.querySelector("strong").textContent === "Nghe chuyện ngày xưa",
+    ),
+  );
+  const input = document.querySelector(".composer textarea");
+  assert.equal(
+    input.value,
+    "Người hãy kể cho em một câu chuyện đáng nhớ trong cuộc đời mình.",
+  );
+  assert.equal(document.activeElement, input);
+  assert.equal(sent, 0);
+  await fill(".composer textarea", "Em muốn hỏi về một sự kiện trong sách.");
+  assert.equal(input.value, "Em muốn hỏi về một sự kiện trong sách.");
+  assert.equal(sent, 0);
+});
+
 test("Chat renders streamed Vietnamese and can unmount after voice stop", async (t) => {
   const story = { id: "story", title: "Câu chuyện", deleted_at: null };
   const answer = {
@@ -298,6 +551,135 @@ test("Chat renders streamed Vietnamese and can unmount after voice stop", async 
   assert(
     document.querySelector(".message.user .bubble").textContent === "Chào rồng",
   );
+});
+
+test("Chat holds streamed text until speech starts, reveals with audio, and restores it when stopped", async (t) => {
+  const savedContext = globalThis.AudioContext;
+  t.after(() => {
+    globalThis.AudioContext = savedContext;
+  });
+  let context,
+    source,
+    stream,
+    resolveTTS,
+    started = 0;
+  globalThis.AudioContext = class {
+    state = "running";
+    currentTime = 0;
+    constructor() {
+      context = this;
+    }
+    async resume() {}
+    async close() {
+      this.state = "closed";
+    }
+    async decodeAudioData() {
+      return { duration: 10 };
+    }
+    createAnalyser() {
+      return { connect() {} };
+    }
+    createBufferSource() {
+      source = {
+        connect() {},
+        start() {
+          started++;
+        },
+        stop() {},
+      };
+      return source;
+    }
+  };
+  const story = { id: "sync-story", title: "Câu chuyện", deleted_at: null };
+  const answer = {
+    id: "sync-answer",
+    role: "assistant",
+    content: "Ta cùng các ngươi giữ gìn non sông nước Việt.",
+  };
+  const encoder = new TextEncoder();
+  const notifications = [];
+  await mount(
+    t,
+    "Chat",
+    {
+      me: {
+        ...me,
+        config: { ...me.config, ttsEnabled: true, ttsEngine: "openrouter" },
+      },
+      conversation: story,
+      archived: false,
+      notify: (message) => notifications.push(message),
+      onRefresh() {},
+      onCreate() {},
+      onArchived() {},
+    },
+    apiStub({
+      "conversations/sync-story": () =>
+        Response.json({ conversation: story, messages: [], hasMore: false }),
+      "conversations/sync-story/messages": () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              stream = controller;
+              controller.enqueue(
+                encoder.encode(
+                  `event: delta\ndata: ${JSON.stringify({ text: answer.content })}\n\n`,
+                ),
+              );
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      tts: () =>
+        new Promise((resolve) => {
+          resolveTTS = resolve;
+        }),
+    }),
+  );
+  await until(() => !document.querySelector(".messages .spin"));
+  await fill(".composer textarea", "Thưa tướng quân");
+  await submit(document.querySelector(".composer"));
+  const bubble = () =>
+    document.querySelector(".message.assistant .bubble")?.textContent;
+  await until(() => bubble() === "Đang soạn câu trả lời…");
+  assert.equal(started, 0);
+  await act(async () => {
+    stream.enqueue(
+      encoder.encode(
+        `event: done\ndata: ${JSON.stringify({ message: answer })}\n\n`,
+      ),
+    );
+    stream.close();
+  });
+  await until(() => !!resolveTTS);
+  assert.equal(bubble(), "Đang chuẩn bị giọng đọc…");
+  await act(async () => resolveTTS(new Response(new Uint8Array(32))));
+  await until(() => started === 1);
+  assert.equal(bubble(), "Ta ");
+  context.currentTime = 5;
+  await until(() => bubble().length > 3);
+  assert.notEqual(bubble(), answer.content);
+  await act(async () => source.onended());
+  assert.equal(bubble(), answer.content);
+
+  resolveTTS = null;
+  await click(button("Nghe lại"));
+  await until(() => !!resolveTTS);
+  assert.equal(bubble(), "Đang chuẩn bị giọng đọc…");
+  await click(button("Dừng đọc"));
+  assert.equal(bubble(), answer.content);
+  await act(async () => resolveTTS(new Response(new Uint8Array(32))));
+  assert.equal(started, 1);
+
+  resolveTTS = null;
+  await click(button("Nghe lại"));
+  await until(() => !!resolveTTS);
+  await act(async () =>
+    resolveTTS(Response.json({ error: "Giọng đọc tạm bận." }, { status: 503 })),
+  );
+  await until(() => notifications.length === 1);
+  assert.equal(bubble(), answer.content);
+  assert.equal(notifications[0], "Giọng đọc tạm bận.");
 });
 
 test("Character upload keeps the uploaded model selected for preview before applying", async (t) => {

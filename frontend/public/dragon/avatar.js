@@ -4,6 +4,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { DragonLipSync, createBodyOnlyClip } from "./assets/DragonLipSync.js";
+import { CharacterCamera } from "./CharacterCamera.js?v=flexible-camera-v1";
 
 export class DragonAvatar {
   constructor({
@@ -11,6 +12,7 @@ export class DragonAvatar {
     modelUrl,
     name,
     builtin = true,
+    framing = "full",
     onLoaded,
     onError,
   } = {}) {
@@ -18,6 +20,7 @@ export class DragonAvatar {
     this.modelUrl = modelUrl || "/dragon/assets/dragon.glb";
     this.name = name || "Long Vân";
     this.builtin = builtin;
+    this.framing = framing;
     this.onLoaded = onLoaded;
     this.onError = onError;
     this.stage = this.host?.closest(".dragon-stage");
@@ -50,10 +53,13 @@ export class DragonAvatar {
     this.host.append(this.renderer.domElement);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = false;
-    this.controls.minDistance = 0.38;
-    this.controls.maxDistance = this.builtin ? 3 : 12;
-    this.controls.enablePan = false;
-    this.controls.addEventListener("change", () => this.invalidate());
+    this.cameraRig = new CharacterCamera({
+      camera: this.camera,
+      controls: this.controls,
+      root: () => this.root,
+      framing: this.framing,
+      invalidate: () => this.invalidate(),
+    });
     this.scene.add(new THREE.HemisphereLight("#ffffea", "#58705b", 2.7));
     const key = new THREE.DirectionalLight("#fff3d6", 2.1);
     key.position.set(2, 4, 4);
@@ -92,7 +98,16 @@ export class DragonAvatar {
     );
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    if (this.ready) this.cameraRig?.resize();
     this.invalidate();
+    // setSize clears WebGL's drawing buffer. Draw before the next paint so
+    // resizing the adjacent chat pane cannot expose a blank character stage.
+    if (this.ready && !this.paused && !this.suspended && !document.hidden) {
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      this.frames++;
+      this.dirty = false;
+    }
   }
   load() {
     const loader = new GLTFLoader();
@@ -199,51 +214,34 @@ export class DragonAvatar {
     );
   }
   viewHead() {
-    if (this.builtin === false) {
-      this.viewBody();
-      this.camera.position.lerp(this.controls.target, 0.35);
-      this.fullView = false;
-      this.controls.update();
-      this.invalidate();
-      return;
-    }
     this.fullView = false;
-    this.camera.position.set(0.48, 1.48, 1.2);
-    this.controls.target.set(-0.06, 1.34, 0.1);
-    this.controls.update();
-    this.invalidate();
+    this.cameraRig.viewHead(this.ready);
   }
   viewBody() {
     this.fullView = true;
-    if (this.builtin === false && this.root) {
-      const box = new THREE.Box3().setFromObject(this.root);
-      const center = box.getCenter(new THREE.Vector3());
-      const size = box.getSize(new THREE.Vector3());
-      const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2);
-      const aspect = Math.max(0.2, this.camera.aspect);
-      const distance =
-        Math.max(
-          size.y / (2 * Math.tan(halfFov)),
-          size.x / (2 * Math.tan(halfFov) * aspect),
-          0.4,
-        ) *
-          1.3 +
-        size.z / 2;
-      this.controls.target.copy(center);
-      this.camera.position
-        .copy(center)
-        .add(new THREE.Vector3(distance * 0.15, distance * 0.1, distance));
-      this.controls.update();
-      this.invalidate();
-      return;
-    }
-    this.camera.position.set(1.05, 1.04, 2.9);
-    this.controls.target.set(0, 0.9, 0);
-    this.controls.update();
-    this.invalidate();
+    this.cameraRig.viewBody(this.ready);
   }
   toggleCamera() {
-    this.fullView ? this.viewHead() : this.viewBody();
+    this.cameraRig.toggleFrame();
+  }
+  zoomBy(factor) {
+    this.cameraRig.zoomBy(factor);
+  }
+  zoomTo(percent) {
+    this.cameraRig.zoomTo(percent);
+  }
+  setCameraMode(mode) {
+    this.cameraRig.setMode(mode);
+  }
+  rotateView(angle) {
+    this.cameraRig.rotate(angle);
+  }
+  panView(x, y) {
+    this.cameraRig.pan(x, y);
+  }
+  setCameraListener(callback) {
+    this.cameraRig.onChange = callback;
+    this.cameraRig.notify();
   }
   canReuse() {
     return (
@@ -307,6 +305,7 @@ export class DragonAvatar {
   pause() {
     if (this.destroyed || this.paused) return;
     this.endSpeech();
+    this.cameraRig?.cancel();
     this.motion = false;
     this.mixer?.stopAllAction();
     this.lip?.reset();
@@ -372,6 +371,7 @@ export class DragonAvatar {
     this.resizeObserver.disconnect();
     document.removeEventListener("visibilitychange", this.visibilityHandler);
     this.controls.dispose();
+    this.cameraRig?.dispose();
     this.ktx2Loader?.dispose();
     this.mixer?.stopAllAction();
     this.disposeResources(this.scene);
@@ -467,6 +467,7 @@ export class DragonAvatar {
     if (now - this.last < 1000 / 30) return;
     const dt = Math.min(0.1, (now - (this.last || now - 33)) / 1000);
     this.last = now;
+    const cameraMoving = this.cameraRig?.update(now);
     if (this.motion) this.mixer?.update(dt);
     if (this.speaking && this.lip) {
       let shape = "jawOpen",
@@ -491,7 +492,8 @@ export class DragonAvatar {
       }
       this.lip.setViseme(shape, strength);
     }
-    const active = this.speaking || this.motion || now < this.settleUntil;
+    const active =
+      this.speaking || this.motion || cameraMoving || now < this.settleUntil;
     if (active) this.lip?.update(dt);
     if (this.dirty || active) {
       this.controls.update();

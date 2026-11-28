@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from app.api import admin, auth, characters, conversations, figures, profile
+from app.api import admin, auth, characters, conversations, figures, profile, voices
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.observability import install_telemetry
@@ -27,6 +27,7 @@ from app.services.figures import FigureService
 from app.services.knowledge import KnowledgeService
 from app.services.model_optimization import ModelOptimizer
 from app.services.usage import UsageService
+from app.services.voices import VoiceService
 
 
 def create_app(settings: Settings | None = None, transport=None):
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None, transport=None):
         settings=settings,
         characters=CharacterService(db, optimizer),
         figures=FigureService(db),
+        voices=VoiceService(db),
         db=db,
         optimizer=optimizer,
         configuration=configuration,
@@ -152,6 +154,7 @@ def create_app(settings: Settings | None = None, transport=None):
         admin.router,
         characters.router,
         figures.router,
+        voices.router,
     ):
         application.include_router(router, prefix="/api")
 

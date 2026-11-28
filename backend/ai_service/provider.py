@@ -111,6 +111,8 @@ class OpenRouter:
         payload = {"model": config.ttsModel, "input": text, "response_format": "mp3"}
         if config.ttsVoice:
             payload["voice"] = config.ttsVoice
+        if config.ttsInstructions:
+            payload["instructions"] = config.ttsInstructions
         response = await self.client.post("/audio/speech", headers=self.headers(), json=payload)
         self.check(response)
         if not 20 < len(response.content) <= 15 * 1024 * 1024:

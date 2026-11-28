@@ -69,7 +69,7 @@ let modulePromise;
 export function loadAvatarModule() {
   if (!modulePromise) {
     const url = new URL(
-      "/dragon/avatar.js?v=optimized-ktx2-v4",
+      "/dragon/avatar.js?v=flexible-camera-v7",
       window.location.href,
     ).href;
     modulePromise = import(/* @vite-ignore */ url).catch((error) => {

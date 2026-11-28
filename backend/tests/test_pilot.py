@@ -2,6 +2,7 @@ import asyncio
 import json
 import sqlite3
 from dataclasses import replace
+from pathlib import Path
 
 import httpx
 import pytest
@@ -210,7 +211,10 @@ def test_schema_migrations_can_run_again_without_losing_existing_data(tmp_path):
     db.execute("INSERT INTO settings VALUES('sentinel','keep',0)")
     db.initialize()
     assert db.one("SELECT value FROM settings WHERE key='sentinel'")["value"] == "keep"
-    assert db.one("SELECT COUNT(*) n FROM schema_migrations")["n"] == 4
+    expected = {
+        path.name for path in Path(__file__).parents[1].joinpath("app/migrations").glob("*.sql")
+    }
+    assert {row["name"] for row in db.all("SELECT name FROM schema_migrations")} == expected
 
 
 def test_encrypted_backup_restore_and_wrong_key_preserve_existing_data(admin, tmp_path):

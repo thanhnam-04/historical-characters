@@ -20,6 +20,80 @@ def create_figure(client, **changes):
     return response.json()["figure"], payload
 
 
+def test_historical_commander_uses_acted_ai_voice_with_browser_default(admin):
+    app, owner, provider = admin
+    configure(owner, ttsEnabled=True, ttsEngine="browser")
+    catalog = {item["id"]: item for item in owner.get("/api/figures").json()["items"]}
+    assert catalog["tran-hung-dao"]["ttsEngine"] == "openrouter"
+    assert catalog["trung-trac"]["ttsEngine"] is None
+    assert "ttsInstructions" not in catalog["tran-hung-dao"]
+
+    answers = {}
+    for figure_id in ("tran-hung-dao", "trung-trac"):
+        created = owner.post("/api/conversations", json={"figureId": figure_id})
+        cid = created.json()["conversation"]["id"]
+        assert (
+            owner.post(
+                f"/api/conversations/{cid}/messages", json={"content": "Xin chào"}
+            ).status_code
+            == 200
+        )
+        answers[figure_id] = owner.get(f"/api/conversations/{cid}").json()["messages"][-1]["id"]
+
+    response = owner.post("/api/tts", json={"messageId": answers["tran-hung-dao"]})
+    assert response.status_code == 200
+    speech = json.loads(provider.requests[-1].content)
+    assert speech["model"] == "fish-audio/s2.1-pro-free:free"
+    assert "heroic" in speech["instructions"]
+    assert "authoritative" in speech["instructions"]
+    assert speech["voice"] == "0d8d700984bd49d3b286694256cbddde"
+
+    calls = len(provider.requests)
+    used = owner.get("/api/usage").json()["used"]
+    assert owner.post("/api/tts", json={"messageId": answers["trung-trac"]}).status_code == 400
+    assert len(provider.requests) == calls
+    assert owner.get("/api/usage").json()["used"] == used
+
+    for disabled in ({"ttsEnabled": False}, {"ttsEnabled": True, "ttsEngine": "off"}):
+        configure(owner, **disabled)
+        assert (
+            owner.post("/api/tts", json={"messageId": answers["tran-hung-dao"]}).status_code == 400
+        )
+        assert len(provider.requests) == calls
+
+
+def test_figure_speech_direction_can_be_edited_and_cannot_bypass_free_only(admin):
+    _, owner, provider = admin
+    configure(owner, ttsEnabled=True, ttsEngine="browser")
+    figure, payload = create_figure(
+        owner,
+        published=True,
+        ttsModel="fish-audio/s2.1-pro-free:free",
+        ttsVoice="",
+        ttsInstructions="Speak Vietnamese with a dignified, heroic delivery.",
+    )
+    assert figure["ttsInstructions"] == payload["ttsInstructions"]
+    cid = owner.post("/api/conversations", json={"figureId": figure["id"]}).json()["conversation"][
+        "id"
+    ]
+    owner.post(f"/api/conversations/{cid}/messages", json={"content": "Xin chào"})
+    answer = owner.get(f"/api/conversations/{cid}").json()["messages"][-1]["id"]
+    edited = {**payload, "ttsInstructions": "Speak with a calm, authoritative voice."}
+    assert owner.put(f"/api/admin/figures/{figure['id']}", json=edited).status_code == 200
+    assert owner.post("/api/tts", json={"messageId": answer}).status_code == 200
+    assert json.loads(provider.requests[-1].content)["instructions"] == edited["ttsInstructions"]
+
+    assert (
+        owner.put(
+            f"/api/admin/figures/{figure['id']}", json={**edited, "ttsModel": "paid/voice"}
+        ).status_code
+        == 200
+    )
+    calls = len(provider.requests)
+    assert owner.post("/api/tts", json={"messageId": answer}).status_code == 400
+    assert len(provider.requests) == calls
+
+
 def test_admin_publishes_character_and_user_chats_with_that_role_and_voice(admin):
     app, owner, provider = admin
     configure(owner, ttsEnabled=True, ttsEngine="openrouter")

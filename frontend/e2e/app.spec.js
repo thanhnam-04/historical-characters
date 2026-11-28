@@ -131,7 +131,10 @@ test("sign-in and chat fit five viewport sizes without loading 3D", async ({
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/login");
     await expect(
-      page.getByRole("heading", { name: "Đăng nhập", exact: true }),
+      page.getByRole("heading", {
+        name: "Chào bạn, cùng học nhé!",
+        exact: true,
+      }),
     ).toBeVisible();
     await page.locator(".login-story .brand").focus();
     await page.keyboard.press("Tab");
@@ -143,7 +146,7 @@ test("sign-in and chat fit five viewport sizes without loading 3D", async ({
     ).toBe(true);
     await page.goto("/app");
     await expect(
-      page.getByRole("heading", { name: "Bạn muốn trò chuyện với ai?" }),
+      page.getByRole("heading", { name: "Cùng khám phá lịch sử Việt Nam" }),
     ).toBeVisible();
     await expect(
       page.locator(".welcome-message .figure-picker > button"),

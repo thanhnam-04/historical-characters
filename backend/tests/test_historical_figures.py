@@ -53,7 +53,7 @@ def test_upgrade_keeps_existing_conversation_and_messages(tmp_path):
     db = Database(tmp_path / "legacy.sqlite3")
     schema = Path(__file__).parents[1] / "app" / "schema.sql"
     with sqlite3.connect(db.path) as connection:
-        connection.executescript(schema.read_text())
+        connection.executescript(schema.read_text(encoding="utf-8"))
         connection.execute(
             "INSERT INTO users(id,email,name,created_at,last_login) VALUES('u','u@example.com','User',0,0)"
         )

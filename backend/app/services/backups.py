@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
 def load_key(path):
-    key = base64.b64decode(Path(path).read_text().strip(), validate=True)
+    key = base64.b64decode(Path(path).read_text(encoding="utf-8").strip(), validate=True)
     if len(key) != 32:
         raise ValueError("Backup key must contain 32 bytes encoded as base64.")
     return key
@@ -73,14 +73,17 @@ def create_bundle(settings, destination, key):
             "AI_REQUEST_TIMEOUT": str(settings.request_timeout),
         }
         (root / "backend" / ".env").write_text(
-            "\n".join(f"{key}={json.dumps(value)}" for key, value in values.items()) + "\n"
+            "\n".join(f"{key}={json.dumps(value)}" for key, value in values.items()) + "\n",
+            encoding="utf-8",
         )
         files = {
             file.relative_to(root).as_posix(): hashlib.sha256(file.read_bytes()).hexdigest()
             for file in root.rglob("*")
             if file.is_file()
         }
-        (root / "manifest.json").write_text(json.dumps({"version": 1, "files": files}))
+        (root / "manifest.json").write_text(
+            json.dumps({"version": 1, "files": files}), encoding="utf-8"
+        )
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
             for file in root.rglob("*"):
@@ -122,7 +125,7 @@ def restore_bundle(source, destination, key):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.extractfile(member) as incoming, target.open("wb") as output:
                     shutil.copyfileobj(incoming, output)
-        manifest = json.loads((root / "manifest.json").read_text())
+        manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
         if manifest.get("version") != 1 or set(manifest["files"]) != seen - {"manifest.json"}:
             raise ValueError("Backup manifest mismatch.")
         for name, expected in manifest["files"].items():

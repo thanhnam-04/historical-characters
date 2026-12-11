@@ -23,6 +23,8 @@ def runtime_environment():
     temporary.mkdir(parents=True, exist_ok=True)
     environment.setdefault("TMPDIR", str(temporary))
     environment.setdefault("npm_config_cache", str(ROOT / ".runtime" / "npm-cache"))
+    # Windows defaults to a legacy code page; project files and logs are Vietnamese UTF-8.
+    environment.setdefault("PYTHONUTF8", "1")
     return environment
 
 
@@ -112,7 +114,7 @@ def main():
         print(f"AI service: http://127.0.0.1:{arguments.ai_port}/health", flush=True)
     if arguments.service in ("all", "web"):
         targets.append(("app.main:create_app", arguments.port, arguments.host))
-        print(f"Web: http://{arguments.host}:{arguments.port}/login", flush=True)
+        print(f"Web: http://{arguments.host}:{arguments.port}/", flush=True)
 
     def stop(signum, frame):
         raise KeyboardInterrupt

@@ -22,7 +22,9 @@ class Database:
     def initialize(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
-            connection.executescript(Path(__file__).with_name("schema.sql").read_text())
+            # SQL files contain Vietnamese text; Windows would otherwise decode them as cp1252.
+            schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+            connection.executescript(schema)
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)"
             )
@@ -31,7 +33,7 @@ class Database:
                     "SELECT 1 FROM schema_migrations WHERE name=?", (migration.name,)
                 ).fetchone():
                     # One transaction covers both schema changes and their version record.
-                    script = migration.read_text()
+                    script = migration.read_text(encoding="utf-8")
                     connection.executescript("BEGIN IMMEDIATE;\n" + script)
                     connection.execute(
                         "INSERT INTO schema_migrations VALUES(?,?)", (migration.name, now())

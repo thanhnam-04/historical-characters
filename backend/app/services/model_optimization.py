@@ -79,7 +79,7 @@ class ModelOptimizer:
                 raise RuntimeError("Encoder failed")
             if not report_path.is_file() or report_path.stat().st_size > 128 * 1024:
                 raise RuntimeError("Invalid report")
-            report = json.loads(report_path.read_text())
+            report = json.loads(report_path.read_text(encoding="utf-8"))
             original_bytes, optimized_bytes = source.stat().st_size, output.stat().st_size
             if (
                 report["originalBytes"] != original_bytes

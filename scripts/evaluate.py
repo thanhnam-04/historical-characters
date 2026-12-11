@@ -12,7 +12,7 @@ parser.add_argument(
 )
 args = parser.parse_args()
 dataset = json.loads(
-    (Path(__file__).resolve().parents[1] / "evals/history-pilot.json").read_text()
+    (Path(__file__).resolve().parents[1] / "evals/history-pilot.json").read_text(encoding="utf-8")
 )
 cases = dataset["cases"]
 assert len(cases) >= 50 and len({case["id"] for case in cases}) == len(cases)
@@ -29,7 +29,7 @@ if not args.answers:
         )
     )
 else:
-    answers = json.loads(args.answers.read_text())
+    answers = json.loads(args.answers.read_text(encoding="utf-8"))
     by_id = {item["id"]: item for item in answers}
     if len(by_id) != len(answers):
         raise ValueError("Duplicate answer IDs")

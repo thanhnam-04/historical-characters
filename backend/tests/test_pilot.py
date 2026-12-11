@@ -227,7 +227,7 @@ def test_encrypted_backup_restore_and_wrong_key_preserve_existing_data(admin, tm
     restored = restore_bundle(bundle, tmp_path / "restored", key)
     with sqlite3.connect(restored / "backend/data/app.sqlite3") as db:
         assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
-    assert settings.app_secret in (restored / "backend/.env").read_text()
+    assert settings.app_secret in (restored / "backend/.env").read_text(encoding="utf-8")
     with pytest.raises(ValueError):
         restore_bundle(bundle, restored, key)
     with pytest.raises(Exception):

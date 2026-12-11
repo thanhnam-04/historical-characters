@@ -144,14 +144,15 @@ def test_migration_preserves_existing_custom_voice_and_library_survives_reopen(t
     path = tmp_path / "old.sqlite3"
     migrations = Path(__file__).parents[1] / "app/migrations"
     with sqlite3.connect(path) as connection:
-        connection.executescript(Path(__file__).parents[1].joinpath("app/schema.sql").read_text())
+        schema = Path(__file__).parents[1].joinpath("app/schema.sql")
+        connection.executescript(schema.read_text(encoding="utf-8"))
         connection.execute(
             "CREATE TABLE schema_migrations(name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)"
         )
         for migration in sorted(migrations.glob("*.sql")):
             if migration.name == "006_voice_library.sql":
                 break
-            connection.executescript(migration.read_text())
+            connection.executescript(migration.read_text(encoding="utf-8"))
             connection.execute("INSERT INTO schema_migrations VALUES(?,0)", (migration.name,))
         connection.execute(
             "UPDATE historical_figures SET tts_model='custom/voice:free',tts_voice='saved-voice',tts_instructions='solemn' WHERE id='tran-hung-dao'"
